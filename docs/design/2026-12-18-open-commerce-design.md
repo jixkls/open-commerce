@@ -188,7 +188,7 @@ O builder refina este esboço.
 - **Banner:** imagem, link, posição e período de exibição.
 - **BlogPost:** título, slug, conteúdo, capa, SEO e data de publicação.
 - **Redirect:** caminho antigo → caminho novo (301), com contador de acessos.
-- **Review:** nota, texto, cliente, produto, marcação de "compra verificada" e status de moderação.
+- **Review:** nota, texto, cliente, produto, item do pedido de origem e status de moderação. Só quem comprou e recebeu o produto avalia.
 - **EmailLog:** destinatário, assunto, template, status, id no provedor, erro e data.
 - **AdminUser / AuditLog:** usuário administrativo, papel e 2FA; auditoria de quem fez o quê, quando, e o antes e depois.
 
@@ -218,7 +218,7 @@ PENDING_PAYMENT ──pagamento aprovado──▶ PAID ──NF-e autorizada─�
        ├─ expirou/recusado ─▶ CANCELED     └─ estorno ─▶ REFUNDED                     postado ─▶ SHIPPED ─▶ DELIVERED
 ```
 - Enquanto o módulo fiscal não existir, ou se ele estiver desligado, o pedido passa direto de `PAID` para a etapa de envio.
-- Quando o pedido é criado, o estoque fica **reservado**. Se o pagamento expirar ou for recusado, a reserva é liberada. O prazo da reserva é configurável. **[proposta]**
+- Quando o pedido é criado, o estoque fica **reservado**. Se o pagamento expirar ou for recusado, a reserva é liberada. O prazo da reserva é configurável e sempre maior que o prazo do PIX, então o cliente não consegue pagar um pedido já cancelado; antes de cancelar, o sistema confirma com o gateway que não há pagamento aprovado.
 - Toda transição gera um registro no histórico (§7.5) e um evento. Os eventos disparam e-mails, a emissão de NF-e etc.
 - Os nomes e transições exatos ficam **[a cargo do builder]**, desde que respeitem esse fluxo.
 - **Devoluções e trocas [decisão]:** a solicitação é feita **fora do sistema**, pelo canal de atendimento da loja (e-mail, WhatsApp etc.). O cliente recebe as instruções e envia o produto de volta. O storefront **não** tem formulário de devolução. No admin, a devolução tem etapas:
