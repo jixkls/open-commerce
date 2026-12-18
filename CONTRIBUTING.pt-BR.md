@@ -31,7 +31,16 @@ Antes de abrir um PR, rode `./mvnw clean install` dentro de `backend/`. Os teste
 - `<card-ou-titulo>` é o código do card (ex.: `feature/AUR-8-estrutura-inicial`) ou, para quem não tem acesso ao Linear, um título curto em kebab-case (ex.: `fix/frete-cep-invalido`).
 - Uma branch resolve uma tarefa só. Não misture alterações de outra tarefa num hotfix: abra uma branch própria.
 - Depois de um hotfix entrar na `main`, abra um `mergeback/*` para a `develop` (e para o `release/*` aberto, se houver) e resolva os conflitos nessa branch.
-- Os PRs são integrados com merge commit (sem squash), para manter separados os commits de código e de testes.
+- Como cada PR é integrado:
+
+  | PR | Método | Por quê |
+  |---|---|---|
+  | `feature/*` ou `fix/*` → `develop` | **Squash** | Um commit por tarefa na `develop`, com o título do PR. Os commits separados de código e de testes continuam visíveis no PR e listados na descrição do commit de squash. |
+  | `release/*` → `main` | **Merge commit** | Mantém a ligação entre `main` e `develop`, para o próximo release não dar conflito. |
+  | `hotfix/*` → `main` | **Merge commit** | Mesmo motivo; os commits do hotfix precisam ser os mesmos que voltam para a `develop`. |
+  | `mergeback/*` → `develop` | **Merge commit** | Traz o histórico da `main` para a `develop` sem duplicar o hotfix. |
+
+- Como o commit de squash usa o título do PR, o título do PR precisa seguir o formato de commit.
 
 ## Commits
 
