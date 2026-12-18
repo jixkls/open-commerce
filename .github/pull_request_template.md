@@ -1,23 +1,24 @@
 <!--
-Título do PR / PR title: <tipo>(oQueMudou): Título auto-explicativo — ex.: feature(checkout): Adiciona cotação de frete por CEP
-Fluxo / Flow: feature/* e fix/* → develop · hotfix/* → main · mergeback/* → develop. Ver / See CONTRIBUTING.md.
+PR title: <type>(whatChanged): Self-explanatory title — e.g. feature(checkout): Add shipping quote by zip code
+Commits and pull requests are written in English.
+Flow: feature/* and fix/* → develop · hotfix/* → main · mergeback/* → develop. See CONTRIBUTING.md.
 -->
 
-## Contexto / Context
-<!-- Qual problema ou card motivou a mudança? Link do card ou da issue. / Which problem or card motivated this change? -->
+## Context
+<!-- Which problem or card motivated this change? Link the card or issue. -->
 
-## O que muda / What changes
-<!-- Lista objetiva das alterações. / Objective list of the changes. -->
+## What changes
+<!-- Objective list of the changes. -->
 -
 
-## Testes / Tests
-<!-- O que foi testado e como: testes automatizados e passos manuais. / What was tested and how. -->
-- [ ] `./mvnw clean install` passa localmente / passes locally
+## Tests
+<!-- What was tested and how: automated tests and manual steps. -->
+- [ ] `./mvnw clean install` passes locally
 -
 
-## Dependência / Dependency
-<!-- PR do qual este depende, se houver. Senão, "Nenhuma". / PR this one depends on, if any. Otherwise, "None". -->
-Nenhuma / None
+## Dependency
+<!-- PR this one depends on, if any. Otherwise, "None". -->
+None
 
-## Observação / Notes (opcional / optional)
-<!-- Qualquer coisa a mais que o revisor deva saber. / Anything else the reviewer should know. -->
+## Notes (optional)
+<!-- Anything else the reviewer should know. -->

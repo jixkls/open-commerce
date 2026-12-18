@@ -71,7 +71,7 @@ Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the branch and pull request flow, commit conventions and issue templates. In short:
 
 - **Code:** code and identifiers are in English; the UI is in Brazilian Portuguese.
-- **Commits:** `<feature|fix|hotfix|mergeback>(whatChanged): Title` plus a one-line body, with production code and tests in separate commits.
+- **Commits:** `<feature|fix|hotfix|mergeback>(whatChanged): Title` plus a one-line body, in English, with production code and tests in separate commits.
 - **Branches:** `feature/*` and `fix/*` → `develop` → `release/<date>` → `main`; `hotfix/*` → `main`, then `mergeback/*` → `develop`.
 - **Pull requests:** at least one approving review and a green CI.
 

@@ -71,7 +71,7 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 Veja o [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) para o ambiente, o fluxo de branches e PRs, o padrão de commits e os templates de issue. Em resumo:
 
 - **Código:** código e identificadores em inglês; a interface em português do Brasil.
-- **Commits:** `<feature|fix|hotfix|mergeback>(oQueMudou): Título` e uma frase de descrição, com código de produção e testes em commits separados.
+- **Commits:** `<feature|fix|hotfix|mergeback>(whatChanged): Title` e uma frase de descrição, em inglês, com código de produção e testes em commits separados.
 - **Branches:** `feature/*` e `fix/*` → `develop` → `release/<data>` → `main`; `hotfix/*` → `main`, depois `mergeback/*` → `develop`.
 - **Pull requests:** pelo menos uma aprovação e o CI verde.
 
