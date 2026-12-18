@@ -1,0 +1,75 @@
+# open-commerce
+
+An open-source e-commerce foundation for Brazilian stores: **one store per deployment**. Clone it, run it locally with Docker, and adapt it to start selling without writing all the boilerplate of an online store from scratch.
+
+> [!NOTE]
+> **Status: planning.** The design and implementation plan are approved. Code starts with phase F0 (Foundation). Nothing below is usable yet. It describes what is being built.
+
+## What it will include
+
+- **Admin panel:** one place to manage the store and its external sales channels, with a separate "world" per channel (own store first, Mercado Livre later). It covers products, categories, prices, stock, orders, shipping and tracking, coupons, banners, blog, 301 redirects, and the log of sent e-mails.
+- **Reference storefront:** server-side rendered for SEO, with catalog, cart, checkout, payment, order tracking and customer account. Stores can build their own front from it on the same API.
+- **Passwordless checkout:** account creation is optional. Customers sign in with a one-time code sent by e-mail.
+- **Integrations, each behind an interface:**
+  - Mercado Pago (PIX and card) for payments;
+  - Melhor Envio for shipping;
+  - NF-e via Sefaz for invoicing;
+  - Mercado Livre as a sales channel;
+  - Resend for e-mail.
+
+  Each one also has a fake implementation, so development needs no external accounts.
+- **Security and data integrity from day one:**
+  - session cookies with CSRF protection;
+  - mandatory 2FA for the admin;
+  - soft deletes and restrictive foreign keys;
+  - append-only history and audit trail;
+  - LGPD export and anonymization.
+
+## Stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Java 25, Spring Boot 4, Spring Modulith (modular monolith), Spring Data JPA + QueryDSL, Flyway, PostgreSQL 18 |
+| API | REST with an OpenAPI contract and a generated TypeScript client (`openapi-typescript` + `openapi-fetch`) |
+| Admin | Vite, React, TypeScript, Tailwind |
+| Storefront | Next.js (App Router, SSR), TypeScript, Tailwind |
+| Tooling | Maven Wrapper, Yarn 4 workspaces, `mise`, Docker Compose, Testcontainers, Playwright |
+| Production | Single VPS with Docker Compose, Nginx and Cloudflare (WAF, R2 storage) |
+
+Native SQL and string JPQL are not allowed. Queries use derived methods or QueryDSL, and the build enforces this rule.
+
+## Repository layout (planned)
+
+```
+backend/              Spring Boot modular monolith
+admin/                Admin panel (Vite + React)
+storefront/           Reference storefront (Next.js)
+packages/api-client/  TypeScript client generated from the OpenAPI spec
+e2e/                  Playwright end-to-end tests
+infra/                Docker Compose files and deployment assets
+docs/                 Design, plans and architecture docs
+```
+
+## Documentation
+
+- [Design document](docs/design/2026-12-18-open-commerce-design.md): goals, architecture, domain, integrations, security and decisions (in Portuguese).
+- [Roadmap](docs/plans/2026-12-18-roadmap.md): phases and cards with acceptance criteria (in Portuguese).
+- [Phase F0 plan](docs/plans/2026-12-18-f0-fundacao.md): step-by-step TDD plan for the foundation (in Portuguese).
+
+## Roadmap at a glance
+
+- **Milestone 1 (MVP):** foundation, admin identity, catalog, customers and checkout, payments, shipping with manual tracking, content (banners, blog, redirects), and production hardening with a security audit.
+- **Milestone 2:** automatic shipping labels, returns, CSV import, product reviews, NF-e issuing, and the Mercado Livre channel.
+- **Later:** dedicated cache, more sales channels (Shopee, TikTok Shop), wholesale rules, boleto.
+
+## Contributing
+
+The project is not ready for outside contributions yet. Once phase F0 lands, `CONTRIBUTING.md` will describe the setup and conventions. In short:
+
+- **Code:** code and identifiers are in English; the UI is in Brazilian Portuguese.
+- **Commits:** `feature(scopeInCamelCase): Title`, with production code and tests in separate commits.
+- **Branches:** `feature/<short-description>`.
+
+## License
+
+[Apache License 2.0](LICENSE)
