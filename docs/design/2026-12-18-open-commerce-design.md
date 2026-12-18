@@ -285,7 +285,10 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 
 ### 8.6 E-mail
 - E-mails transacionais: código de acesso do cliente, pedido recebido (com o link de acompanhamento), pagamento aprovado, NF-e emitida, pedido enviado (com rastreio) e pedido entregue.
-- O envio é por SMTP genérico (Spring Mail). Em desenvolvimento usa o **Mailpit** no compose; o provedor de produção é só configuração.
+- O envio fica atrás da interface `EmailSender`, com dois adaptadores:
+  - **SMTP genérico** (Spring Mail): é o padrão e, em desenvolvimento, entrega no **Mailpit** do compose, sem conta externa;
+  - **Resend** (API HTTP): o provedor de produção, ligado por configuração. Usa chave de idempotência por envio e recebe pelo webhook do Resend (assinatura verificada) os eventos de entrega, bounce e reclamação, que atualizam o `EmailLog`.
+- Quem usa outro provedor configura o adaptador SMTP, sem código novo.
 - Cada envio gera um registro (`EmailLog`), visível no admin ("e-mails enviados"), com status, erro e opção de reenviar.
 
 ## 9. Processamento em segundo plano **[decisão]**
