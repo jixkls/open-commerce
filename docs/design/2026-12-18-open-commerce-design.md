@@ -177,7 +177,7 @@ O builder refina este esboço.
 - **Cart / CartItem:** carrinho mantido no servidor, ligado à conta ou a um token anônimo em cookie.
 - **Checkout sem senha [proposta]:** exigir conta derruba vendas (18% dos compradores na pesquisa do Baymard Institute abandonam por isso). Então, no checkout, o cliente informa só o que a compra já exige: e-mail, CPF/CNPJ, telefone e endereço. O sistema cria ou reaproveita um `Customer` **sem senha**, identificado pelo e-mail e pelo CPF/CNPJ.
   - **Acompanhamento do pedido:** por um link com token assinado enviado por e-mail.
-  - **Conta completa:** depois da compra, o site oferece "crie uma senha para acompanhar seus pedidos", o que transforma o cadastro numa conta completa que herda os pedidos anteriores.
+  - **Login sem senha:** o cliente nunca tem senha. Para entrar em "meus pedidos", informa o e-mail e recebe um código de 6 dígitos (válido por 10 min, uso único, no máximo 5 tentativas, com limite de envios por e-mail e por IP). Entrar pela primeira vez confirma o e-mail e dá acesso a todos os pedidos daquele cliente. Sem senha, não há cadastro de senha, recuperação de senha nem vazamento de senha. O admin continua com senha e 2FA (§10).
   - **Limite de cupom por cliente:** é aplicado pelo CPF/CNPJ, que é mais difícil de burlar que o e-mail.
   - **Checagem de propriedade:** aceita a sessão do cliente logado ou o token do link.
 - **Order / OrderItem:** número do pedido e **snapshots** do cliente, do endereço e dos itens (nome, SKU e preço no momento da compra), além dos totais (subtotal, desconto, frete, total) e do histórico de status.
@@ -284,7 +284,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - Testes de integração do adaptador S3 usam um emulador S3 em container (Testcontainers). Evitar o MinIO, que não publica mais imagens oficiais desde out/2025.
 
 ### 8.6 E-mail
-- E-mails transacionais: confirmação de conta, recuperação de senha, pedido recebido (com o link de acompanhamento), pagamento aprovado, NF-e emitida, pedido enviado (com rastreio) e pedido entregue.
+- E-mails transacionais: código de acesso do cliente, pedido recebido (com o link de acompanhamento), pagamento aprovado, NF-e emitida, pedido enviado (com rastreio) e pedido entregue.
 - O envio é por SMTP genérico (Spring Mail). Em desenvolvimento usa o **Mailpit** no compose; o provedor de produção é só configuração.
 - Cada envio gera um registro (`EmailLog`), visível no admin ("e-mails enviados"), com status, erro e opção de reenviar.
 
@@ -415,7 +415,7 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 14 | Storefront de referência construído primeiro; fronts próprios de lojas partem dele e consomem a mesma API | mantenedor |
 | 15 | Monólito modular (A), monorepo, eventos no Postgres, integrações por interface, código em inglês | mantenedor, sobre proposta |
 | 16 | Segredos no Infisical; auditoria de segurança com a skill da Cloudflare | mantenedor |
-| 17 | Checkout embutido do Mercado Pago, sessão em vez de JWT, MapStruct, `openapi-fetch`, reserva de estoque com prazo, roteamento `/api` e subdomínio do admin, checkout sem senha (conta opcional), desconto configurável por meio de pagamento, Criteria API como plano B do QueryDSL | proposta do planejador |
+| 17 | Checkout embutido do Mercado Pago, sessão em vez de JWT, MapStruct, `openapi-fetch`, reserva de estoque com prazo, roteamento `/api` e subdomínio do admin, checkout e login do cliente sem senha (código por e-mail), desconto configurável por meio de pagamento, Criteria API como plano B do QueryDSL | proposta do planejador |
 | 18 | Integridade: nada com histórico é apagado (soft delete), FKs `RESTRICT`, restrições no banco, categoria principal obrigatória | mantenedor |
 | 19 | Histórico append-only + Envers + eventos entre módulos; sem event sourcing completo | mantenedor pediu o histórico; o mecanismo é proposta aceita |
 | 20 | Devolução solicitada fora do sistema; estorno só com comprovante de postagem ou produto recebido | mantenedor |
