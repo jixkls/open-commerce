@@ -1,0 +1,28 @@
+name: "Improvement"
+description: "Melhoria ou nova funcionalidade / Enhancement or new feature"
+labels: ["improvement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problema / Motivação · Problem / Motivation"
+      description: "Qual dor ou necessidade essa mudança resolve. / Which pain or need this change addresses."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: "Solução proposta / Proposed solution"
+      description: "Como você imagina o funcionamento esperado. / How you picture it working."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Critérios de aceite / Acceptance criteria"
+      description: "O que precisa estar pronto para a tarefa ser considerada concluída. / What must be done for the task to be complete."
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true

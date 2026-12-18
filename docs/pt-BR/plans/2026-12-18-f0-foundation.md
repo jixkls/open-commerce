@@ -256,14 +256,14 @@
 
 ### Tarefa 6: Compose de desenvolvimento (card F0-6)
 
-**Arquivos:** criar `infra/compose.dev.yml`, `backend/src/main/resources/application-dev.yml` e `.env.example`
+**Arquivos:** criar `docker-compose.yml` (raiz), `backend/src/main/resources/application-dev.yml` e `.env.example`
 
-- [ ] **Passo 1:** `compose.dev.yml` com:
+- [ ] **Passo 1:** `docker-compose.yml` com:
   - `postgres:18-alpine`, com volume nomeado montado em **`/var/lib/postgresql`** e variáveis com padrão (`POSTGRES_DB: ${POSTGRES_DB:-opencommerce}`, e o mesmo para usuário e senha), na porta `${POSTGRES_PORT:-5432}:5432`;
   - `axllent/mailpit` nas portas `${MAILPIT_SMTP_PORT:-1025}` e `${MAILPIT_UI_PORT:-8025}`.
 
   `application-dev.yml` com `jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:opencommerce}`, as credenciais com os mesmos padrões, SMTP `localhost:${MAILPIT_SMTP_PORT:1025}` e uma `opencommerce.security.encryption-key` de desenvolvimento, que é pública e só vale no perfil `dev`. O `.env.example` lista os mesmos nomes e documenta que os padrões já funcionam.
-- [ ] **Passo 2: Verificar.** Rodar `docker compose -f infra/compose.dev.yml up -d`, depois `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, e então `curl -s localhost:8080/actuator/health`. Esperado: `{"status":"UP"}`. Se uma porta estiver ocupada, trocar pela variável correspondente, **sem matar processos**.
+- [ ] **Passo 2: Verificar.** Rodar `docker compose up -d postgres mailpit`, depois `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, e então `curl -s localhost:8080/actuator/health`. Esperado: `{"status":"UP"}`. Se uma porta estiver ocupada, trocar pela variável correspondente, **sem matar processos**.
 - [ ] **Passo 3: Commit** `feature(devEnvironment): Adiciona compose de desenvolvimento com Postgres e Mailpit`.
 
 ### Tarefa 7: Esqueleto do admin (card F0-7)
@@ -330,7 +330,7 @@
 **Arquivos:**
 - Criar:
   - `backend/Dockerfile`, `admin/Dockerfile` e `storefront/Dockerfile` (multi-stage, mínimos; a F9-1 endurece depois);
-  - o perfil `apps` em `infra/compose.dev.yml`;
+  - o perfil `apps` em `docker-compose.yml` (raiz);
   - `e2e/` (`package.json` com name `e2e`, `playwright.config.ts`, `tests/smoke.spec.ts`);
   - o job `e2e` no `ci.yml`.
 
@@ -338,7 +338,7 @@
   - a home do storefront mostra o nome da loja;
   - a página do admin carrega sem erro no console;
   - nenhuma requisição para `/api` devolve status ≥ 500 (análise de rede com `page.on("response")`).
-- [ ] **Passo 2: Rodar.** `docker compose -f infra/compose.dev.yml --profile apps up -d --build && yarn workspace e2e test`. Esperado: FAIL antes dos Dockerfiles e do perfil.
+- [ ] **Passo 2: Rodar.** `docker compose --profile apps up -d --build && yarn workspace e2e test`. Esperado: FAIL antes dos Dockerfiles e do perfil.
 - [ ] **Passo 3: Implementar** os Dockerfiles, o perfil `apps` (backend com perfil `dev`; storefront com `API_INTERNAL_URL=http://backend:8080`) e o job `e2e` no CI, que sobe o compose e roda o Playwright headless.
 - [ ] **Passo 4: Rodar** o comando do Passo 2. Esperado: PASS, local e no CI.
 - [ ] **Passo 5: Commits.** `feature(e2e): Adiciona infraestrutura de testes E2E com Playwright` e `feature(e2e): Adiciona teste de fumaça E2E`.
