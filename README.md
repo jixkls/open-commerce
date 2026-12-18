@@ -5,7 +5,7 @@
 An open-source e-commerce foundation for Brazilian stores: **one store per deployment**. Clone it, run it locally with Docker, and adapt it to start selling without writing all the boilerplate of an online store from scratch.
 
 > [!NOTE]
-> **Status: planning.** The design and implementation plan are approved. Code starts with phase F0 (Foundation). Nothing below is usable yet. It describes what is being built.
+> **Status: early development (phase F0, Foundation).** The backend skeleton builds, runs with Docker Compose and is tested in CI. The features below are not implemented yet. They describe what is being built.
 
 ## What it will include
 
@@ -68,11 +68,12 @@ Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt
 
 ## Contributing
 
-The project is not ready for outside contributions yet. Once phase F0 lands, `CONTRIBUTING.md` will describe the setup and conventions. In short:
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the branch and pull request flow, commit conventions and issue templates. In short:
 
 - **Code:** code and identifiers are in English; the UI is in Brazilian Portuguese.
-- **Commits:** `feature(scopeInCamelCase): Title`, with production code and tests in separate commits.
-- **Branches:** `feature/<short-description>`.
+- **Commits:** `<feature|fix|hotfix|mergeback>(whatChanged): Title` plus a one-line body, with production code and tests in separate commits.
+- **Branches:** `feature/*` and `fix/*` → `develop` → `release/<date>` → `main`; `hotfix/*` → `main`, then `mergeback/*` → `develop`.
+- **Pull requests:** at least one approving review and a green CI.
 
 ## License
 
