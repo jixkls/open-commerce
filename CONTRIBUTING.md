@@ -31,7 +31,16 @@ Before opening a PR, run `./mvnw clean install` inside `backend/`. Integration t
 - `<card-or-title>` is the card code (e.g. `feature/AUR-8-estrutura-inicial`) or, for contributors without Linear access, a short kebab-case title (e.g. `fix/invalid-zip-code-shipping`).
 - One branch solves one task. Do not mix changes from another task into a hotfix: open a separate branch.
 - After a hotfix lands in `main`, open a `mergeback/*` to `develop` (and to the open `release/*`, if any) and resolve conflicts there.
-- PRs are merged with a merge commit (no squash), to keep the code and test commits separate.
+- How each PR is merged:
+
+  | PR | Method | Why |
+  |---|---|---|
+  | `feature/*` or `fix/*` → `develop` | **Squash** | One commit per task in `develop`, titled with the PR title. The separate code and test commits stay visible in the PR and are listed in the squash commit body. |
+  | `release/*` → `main` | **Merge commit** | Keeps the link between `main` and `develop`, so the next release does not conflict. |
+  | `hotfix/*` → `main` | **Merge commit** | Same reason; the hotfix commits must be the same ones that go back to `develop`. |
+  | `mergeback/*` → `develop` | **Merge commit** | Brings the `main` history into `develop` without duplicating the hotfix. |
+
+- Because a squash commit takes the PR title, the PR title must follow the commit format.
 
 ## Commits
 
@@ -43,7 +52,7 @@ Title format: `<type>(whatChanged): Self-explanatory title`
 - **Body:** one simple sentence saying why.
 - **Code and tests in separate commits:** code first, then tests, without leaving the build broken in either.
 
-The maintainers write commit titles in Portuguese; contributors may write them in English or Portuguese. Examples:
+**Commits and pull requests are written in English** (commit title and body, PR title and description). Examples:
 
 ```text
 feature(checkout): Add shipping quote by zip code

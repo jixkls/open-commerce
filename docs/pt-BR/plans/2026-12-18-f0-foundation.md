@@ -24,7 +24,7 @@
 - Toda entidade `@Audited` leva a tabela `<tabela>_aud` na **mesma** migração.
 - O desenvolvimento não exige conta externa. A F0 não tem integrações.
 - Todo `*IT` roda no `./mvnw verify`, pelo Failsafe.
-- Commits: `feature(escopoEmCamelCase): Título objetivo`. Código e testes em commits separados (primeiro o código, depois os testes), sem quebrar o build. Sem `Co-Authored-By`.
+- Commits **em inglês**: `feature(scopeInCamelCase): Objective title`. Código e testes em commits separados (primeiro o código, depois os testes), sem quebrar o build. Sem `Co-Authored-By`.
 
 ## Pontos de revisão
 1. **`./mvnw verify` verde sem rodar os ITs:** esse é o maior risco de falso positivo. Esperado: o log do `verify` lista os `*IT` (Tarefa 2, Passo 8).
@@ -51,7 +51,7 @@
 - [ ] **Passo 3:** `.gitignore` cobrindo `target/`, `node_modules/`, `.next/`, `dist/`, `.env`, `*.pfx`, `.idea/`, `media/`, `test-results/` e `playwright-report/`.
 - [ ] **Passo 4:** `README.md` com pré-requisitos (mise e Docker) e comandos de subida, avisando que os testes de integração precisam do Docker rodando. `CONTRIBUTING.md` com as convenções de commit e de branch (`feature/AUR-<n>-...` para mantenedores, `feature/<descricao>` para colaboradores externos).
 - [ ] **Passo 5: Verificar.** `mise install && corepack enable && mise exec -- java -version && yarn --version`. Esperado: `25.0.5.1` e Yarn `4.x`.
-- [ ] **Passo 6: Commit** `feature(monorepo): Configura toolchain e workspaces do monorepo`.
+- [ ] **Passo 6: Commit** `feature(monorepo): Set up monorepo toolchain and workspaces`.
 
 ### Tarefa 2: Backend e spike do QueryDSL (card F0-2)
 
@@ -112,7 +112,7 @@
 - [ ] **Passo 6: Rodar.** O mesmo comando. Esperado: PASS e `QSpikeItem.java` gerado em `target/generated-test-sources`.
 - [ ] **Passo 7: Se falhar por incompatibilidade com o Hibernate 7,** parar, registrar o erro exato no card e abrir o card do plano B (Criteria API com metamodel, §3).
 - [ ] **Passo 8: Verificar.** `./mvnw verify`. Esperado: o log do Failsafe mostra `Running io.github.jixkls.opencommerce.shared.persistence.QuerydslCompatibilityIT` com 3 testes passando.
-- [ ] **Passo 9: Commits.** `feature(backend): Cria esqueleto Spring Boot com Flyway e QueryDSL` e `feature(backend): Adiciona teste de compatibilidade do QueryDSL com Hibernate 7`.
+- [ ] **Passo 9: Commits.** `feature(backend): Create Spring Boot skeleton with Flyway and QueryDSL` e `feature(backend): Add QueryDSL compatibility test with Hibernate 7`.
 
 ### Tarefa 3: Módulos, fronteiras e regras de arquitetura (card F0-3)
 
@@ -156,7 +156,7 @@
 - [ ] **Passo 2: Rodar.** `./mvnw -Dtest='ModularityTest,ArchitectureRulesTest' test`. Esperado: FAIL.
 - [ ] **Passo 3: Implementar** os `package-info.java` com `@ApplicationModule(displayName = "...")`, as regras em `ArchitectureRulesTest` (constante `NO_STRING_QUERIES` e as demais) e os fixtures.
 - [ ] **Passo 4: Rodar.** Esperado: PASS em todos.
-- [ ] **Passo 5: Commits.** `feature(modules): Declara os módulos da aplicação com Spring Modulith` e `feature(modules): Adiciona verificação de fronteiras e regras de arquitetura`.
+- [ ] **Passo 5: Commits.** `feature(modules): Declare application modules with Spring Modulith` e `feature(modules): Add module boundary verification and architecture rules`.
 
 ### Tarefa 4: Base compartilhada (card F0-4)
 
@@ -221,7 +221,7 @@
   - `server.forward-headers-strategy: framework`;
   - no perfil `prod`: `logging.structured.format.console: ecs`.
 - [ ] **Passo 4: Rodar** o comando do Passo 2. Esperado: PASS. Depois, `./mvnw verify`. Esperado: tudo verde.
-- [ ] **Passo 5: Commits.** `feature(shared): Adiciona entidade base, auditoria, eventos persistidos, cifra e tratamento de erros` e `feature(shared): Adiciona testes da base compartilhada`.
+- [ ] **Passo 5: Commits.** `feature(shared): Add base entity, auditing, persisted events, cipher and error handling` e `feature(shared): Add shared foundation tests`.
 
 ### Tarefa 5: Contrato OpenAPI e `api-client` (card F0-5)
 
@@ -252,7 +252,7 @@
 - [ ] **Passo 2: Rodar.** `./mvnw -Dtest=MetaControllerTest -Dit.test=OpenApiExportIT verify` e `yarn workspace @open-commerce/api-client test`. Esperado: FAIL.
 - [ ] **Passo 3: Implementar.** Depois rodar `./mvnw -Dit.test=OpenApiExportIT verify && yarn api:generate`.
 - [ ] **Passo 4: Rodar** os comandos do Passo 2. Esperado: PASS. Rodar a exportação duas vezes; `git diff --exit-code packages/api-client` fica sem diferença.
-- [ ] **Passo 5: Commits.** `feature(apiContract): Expõe contrato OpenAPI e gera cliente TypeScript` e `feature(apiContract): Adiciona testes do contrato e do cliente gerado`.
+- [ ] **Passo 5: Commits.** `feature(apiContract): Expose OpenAPI contract and generate TypeScript client` e `feature(apiContract): Add contract and generated client tests`.
 
 ### Tarefa 6: Compose de desenvolvimento (card F0-6)
 
@@ -264,7 +264,7 @@
 
   `application-dev.yml` com `jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:opencommerce}`, as credenciais com os mesmos padrões, SMTP `localhost:${MAILPIT_SMTP_PORT:1025}` e uma `opencommerce.security.encryption-key` de desenvolvimento, que é pública e só vale no perfil `dev`. O `.env.example` lista os mesmos nomes e documenta que os padrões já funcionam.
 - [ ] **Passo 2: Verificar.** Rodar `docker compose up -d postgres mailpit`, depois `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, e então `curl -s localhost:8080/actuator/health`. Esperado: `{"status":"UP"}`. Se uma porta estiver ocupada, trocar pela variável correspondente, **sem matar processos**.
-- [ ] **Passo 3: Commit** `feature(devEnvironment): Adiciona compose de desenvolvimento com Postgres e Mailpit`.
+- [ ] **Passo 3: Commit** `feature(devEnvironment): Add development compose with Postgres and Mailpit`.
 
 ### Tarefa 7: Esqueleto do admin (card F0-7)
 
@@ -283,7 +283,7 @@
 - [ ] **Passo 2: Rodar.** `yarn workspace admin test`. Esperado: FAIL.
 - [ ] **Passo 3: Implementar** o `App`, que busca `/api/store/meta` e mostra o nome, e o script `ci` (`lint`, `typecheck`, `test` e `build`).
 - [ ] **Passo 4: Rodar.** `yarn workspace admin ci`. Esperado: PASS.
-- [ ] **Passo 5: Commits.** `feature(admin): Cria esqueleto do painel admin` e `feature(admin): Adiciona teste do esqueleto do admin`.
+- [ ] **Passo 5: Commits.** `feature(admin): Create admin panel skeleton` e `feature(admin): Add admin skeleton test`.
 
 ### Tarefa 8: Esqueleto do storefront (card F0-8)
 
@@ -304,7 +304,7 @@
 - [ ] **Passo 2: Rodar.** `yarn workspace storefront test`. Esperado: FAIL.
 - [ ] **Passo 3: Implementar.** A home busca o meta no servidor e renderiza `<h1>{name}</h1>`, com `export const dynamic = "force-dynamic"` só nesta página de esqueleto. Também o script `ci`.
 - [ ] **Passo 4: Rodar.** `yarn workspace storefront ci`. Esperado: PASS.
-- [ ] **Passo 5: Commits.** `feature(storefront): Cria esqueleto do storefront com SSR` e `feature(storefront): Adiciona testes do esqueleto do storefront`.
+- [ ] **Passo 5: Commits.** `feature(storefront): Create storefront skeleton with SSR` e `feature(storefront): Add storefront skeleton tests`.
 
 ### Tarefa 9: CI e Dependabot (card F0-9)
 
@@ -323,7 +323,7 @@
     - `git diff --exit-code packages/api-client || (echo "Cliente da API desatualizado: rode ./mvnw -Dit.test=OpenApiExportIT verify && yarn api:generate" && exit 1)`.
 - [ ] **Passo 2:** `dependabot.yml` com os ecossistemas `maven` (`/backend`), `npm` (`/`), `github-actions` (`/`) e `docker-compose` (`/infra`), todos semanais.
 - [ ] **Passo 3: Verificar.** No PR, os três jobs ficam verdes. Para o teste negativo, alterar um campo de `StoreMetaResponse` sem regenerar: o job `contract` falha com a mensagem. Depois, reverter.
-- [ ] **Passo 4: Commit** `feature(ci): Adiciona pipeline de CI e Dependabot`.
+- [ ] **Passo 4: Commit** `feature(ci): Add CI pipeline and Dependabot`.
 
 ### Tarefa 10: Infraestrutura de E2E (card F0-10)
 
@@ -341,7 +341,7 @@
 - [ ] **Passo 2: Rodar.** `docker compose --profile apps up -d --build && yarn workspace e2e test`. Esperado: FAIL antes dos Dockerfiles e do perfil.
 - [ ] **Passo 3: Implementar** os Dockerfiles, o perfil `apps` (backend com perfil `dev`; storefront com `API_INTERNAL_URL=http://backend:8080`) e o job `e2e` no CI, que sobe o compose e roda o Playwright headless.
 - [ ] **Passo 4: Rodar** o comando do Passo 2. Esperado: PASS, local e no CI.
-- [ ] **Passo 5: Commits.** `feature(e2e): Adiciona infraestrutura de testes E2E com Playwright` e `feature(e2e): Adiciona teste de fumaça E2E`.
+- [ ] **Passo 5: Commits.** `feature(e2e): Add E2E test infrastructure with Playwright` e `feature(e2e): Add E2E smoke test`.
 
 ### Tarefa 11: Documentação de arquitetura (card F0-11)
 
@@ -360,4 +360,4 @@
 - [ ] **Passo 3:** `security.md` com as regras que já valem: sem segredos no repositório, `SecretCipher`, `ProblemDetail` sem detalhes, FKs `RESTRICT` e append-only. As demais ficam como pendentes, com o card de cada uma (roadmap).
 - [ ] **Passo 4:** `secrets.md` com o uso do Infisical (`infisical login`, `infisical init`, `infisical run -- ./mvnw spring-boot:run`) e com a regra de que a chave de cifra de produção nunca é a de desenvolvimento.
 - [ ] **Passo 5: Verificar.** Todo caminho de arquivo citado nos documentos existe (`grep -o` dos caminhos + `test -e` para cada um).
-- [ ] **Passo 6: Commit** `feature(docs): Documenta arquitetura, camadas, segurança e segredos`.
+- [ ] **Passo 6: Commit** `feature(docs): Document architecture, layers, security and secrets`.

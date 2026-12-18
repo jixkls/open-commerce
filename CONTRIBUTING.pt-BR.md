@@ -31,32 +31,43 @@ Antes de abrir um PR, rode `./mvnw clean install` dentro de `backend/`. Os teste
 - `<card-ou-titulo>` é o código do card (ex.: `feature/AUR-8-estrutura-inicial`) ou, para quem não tem acesso ao Linear, um título curto em kebab-case (ex.: `fix/frete-cep-invalido`).
 - Uma branch resolve uma tarefa só. Não misture alterações de outra tarefa num hotfix: abra uma branch própria.
 - Depois de um hotfix entrar na `main`, abra um `mergeback/*` para a `develop` (e para o `release/*` aberto, se houver) e resolva os conflitos nessa branch.
-- Os PRs são integrados com merge commit (sem squash), para manter separados os commits de código e de testes.
+- Como cada PR é integrado:
+
+  | PR | Método | Por quê |
+  |---|---|---|
+  | `feature/*` ou `fix/*` → `develop` | **Squash** | Um commit por tarefa na `develop`, com o título do PR. Os commits separados de código e de testes continuam visíveis no PR e listados na descrição do commit de squash. |
+  | `release/*` → `main` | **Merge commit** | Mantém a ligação entre `main` e `develop`, para o próximo release não dar conflito. |
+  | `hotfix/*` → `main` | **Merge commit** | Mesmo motivo; os commits do hotfix precisam ser os mesmos que voltam para a `develop`. |
+  | `mergeback/*` → `develop` | **Merge commit** | Traz o histórico da `main` para a `develop` sem duplicar o hotfix. |
+
+- Como o commit de squash usa o título do PR, o título do PR precisa seguir o formato de commit.
 
 ## Commits
 
-Formato do título: `<tipo>(oQueMudou): Título auto-explicativo`
+**Commits e Pull Requests são escritos em inglês** (título e descrição do commit, título e texto do PR).
+
+Formato do título: `<type>(whatChanged): Self-explanatory title`
 
 - **Tipo:** acompanha o prefixo da branch, por extenso: `feature`, `fix`, `hotfix` ou `mergeback`.
 - **Escopo:** em camelCase e diz o que mudou (ex.: `checkout`, `stockReservation`, `ci`).
-- **Título:** objetivo e auto-explicativo, no imperativo (ex.: "Adiciona", "Corrige").
+- **Título:** objetivo e auto-explicativo, no imperativo (ex.: "Add", "Fix").
 - **Descrição:** uma frase simples, sem muita coisa, dizendo o porquê.
 - **Código e testes em commits separados:** primeiro o código, depois os testes, sem deixar o build quebrado em nenhum dos dois.
 
 Exemplos:
 
 ```text
-feature(checkout): Adiciona cotação de frete por CEP
-Usa o Melhor Envio para calcular o frete no carrinho.
+feature(checkout): Add shipping quote by zip code
+Uses Melhor Envio to calculate shipping in the cart.
 
-fix(coupon): Corrige limite de uso por CPF ignorado com e-mails diferentes
-O limite contava por e-mail e não pelo CPF/CNPJ do cliente.
+fix(coupon): Fix per-CPF usage limit bypassed with different e-mails
+The limit counted by e-mail instead of the customer's CPF/CNPJ.
 
-hotfix(payment): Corrige webhook do Mercado Pago recusado por assinatura válida
-A comparação da assinatura usava o corpo já convertido, e não o original.
+hotfix(payment): Fix Mercado Pago webhook rejected despite a valid signature
+The signature check used the parsed body instead of the raw one.
 
-mergeback(payment): Traz para a develop a correção do webhook do Mercado Pago
-Leva o hotfix da main para a develop, com os conflitos resolvidos.
+mergeback(payment): Bring the Mercado Pago webhook fix into develop
+Takes the hotfix from main into develop, with conflicts resolved.
 ```
 
 Mudanças só de documentação seguem o mesmo padrão, com o tipo da branch em que estão (ex.: `feature(docs): ...`).
@@ -65,12 +76,12 @@ Mudanças só de documentação seguem o mesmo padrão, com o tipo da branch em 
 
 - Todo PR precisa ser **aprovado por pelo menos um revisor** e estar com o CI verde.
 - Todo PR deve conter (o template já traz as seções):
-  - **Título:** no mesmo formato dos commits.
-  - **Contexto:** o problema ou o card que motivou a mudança.
-  - **O que muda:** a lista objetiva das alterações.
-  - **Testes:** o que foi testado e como (testes automatizados, passos manuais).
-  - **Dependência:** o PR do qual este depende, se houver.
-  - **Observação:** opcional, para qualquer coisa a mais.
+  - **Title:** no mesmo formato dos commits, em inglês.
+  - **Context:** o problema ou o card que motivou a mudança.
+  - **What changes:** a lista objetiva das alterações.
+  - **Tests:** o que foi testado e como (testes automatizados, passos manuais).
+  - **Dependency:** o PR do qual este depende, se houver.
+  - **Notes:** opcional, para qualquer coisa a mais.
 - Toda documentação existe em `docs/pt-BR/` (fonte) e `docs/en/` (tradução), com o mesmo nome de arquivo. Um PR que muda um documento atualiza os dois.
 
 ## Issues
