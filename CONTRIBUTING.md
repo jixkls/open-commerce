@@ -43,7 +43,7 @@ Title format: `<type>(whatChanged): Self-explanatory title`
 - **Body:** one simple sentence saying why.
 - **Code and tests in separate commits:** code first, then tests, without leaving the build broken in either.
 
-The maintainers write commit titles in Portuguese; contributors may write them in English or Portuguese. Examples:
+**Commits and pull requests are written in English** (commit title and body, PR title and description). Examples:
 
 ```text
 feature(checkout): Add shipping quote by zip code

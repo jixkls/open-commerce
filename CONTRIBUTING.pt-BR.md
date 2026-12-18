@@ -35,28 +35,30 @@ Antes de abrir um PR, rode `./mvnw clean install` dentro de `backend/`. Os teste
 
 ## Commits
 
-Formato do título: `<tipo>(oQueMudou): Título auto-explicativo`
+**Commits e Pull Requests são escritos em inglês** (título e descrição do commit, título e texto do PR).
+
+Formato do título: `<type>(whatChanged): Self-explanatory title`
 
 - **Tipo:** acompanha o prefixo da branch, por extenso: `feature`, `fix`, `hotfix` ou `mergeback`.
 - **Escopo:** em camelCase e diz o que mudou (ex.: `checkout`, `stockReservation`, `ci`).
-- **Título:** objetivo e auto-explicativo, no imperativo (ex.: "Adiciona", "Corrige").
+- **Título:** objetivo e auto-explicativo, no imperativo (ex.: "Add", "Fix").
 - **Descrição:** uma frase simples, sem muita coisa, dizendo o porquê.
 - **Código e testes em commits separados:** primeiro o código, depois os testes, sem deixar o build quebrado em nenhum dos dois.
 
 Exemplos:
 
 ```text
-feature(checkout): Adiciona cotação de frete por CEP
-Usa o Melhor Envio para calcular o frete no carrinho.
+feature(checkout): Add shipping quote by zip code
+Uses Melhor Envio to calculate shipping in the cart.
 
-fix(coupon): Corrige limite de uso por CPF ignorado com e-mails diferentes
-O limite contava por e-mail e não pelo CPF/CNPJ do cliente.
+fix(coupon): Fix per-CPF usage limit bypassed with different e-mails
+The limit counted by e-mail instead of the customer's CPF/CNPJ.
 
-hotfix(payment): Corrige webhook do Mercado Pago recusado por assinatura válida
-A comparação da assinatura usava o corpo já convertido, e não o original.
+hotfix(payment): Fix Mercado Pago webhook rejected despite a valid signature
+The signature check used the parsed body instead of the raw one.
 
-mergeback(payment): Traz para a develop a correção do webhook do Mercado Pago
-Leva o hotfix da main para a develop, com os conflitos resolvidos.
+mergeback(payment): Bring the Mercado Pago webhook fix into develop
+Takes the hotfix from main into develop, with conflicts resolved.
 ```
 
 Mudanças só de documentação seguem o mesmo padrão, com o tipo da branch em que estão (ex.: `feature(docs): ...`).
@@ -65,12 +67,12 @@ Mudanças só de documentação seguem o mesmo padrão, com o tipo da branch em 
 
 - Todo PR precisa ser **aprovado por pelo menos um revisor** e estar com o CI verde.
 - Todo PR deve conter (o template já traz as seções):
-  - **Título:** no mesmo formato dos commits.
-  - **Contexto:** o problema ou o card que motivou a mudança.
-  - **O que muda:** a lista objetiva das alterações.
-  - **Testes:** o que foi testado e como (testes automatizados, passos manuais).
-  - **Dependência:** o PR do qual este depende, se houver.
-  - **Observação:** opcional, para qualquer coisa a mais.
+  - **Title:** no mesmo formato dos commits, em inglês.
+  - **Context:** o problema ou o card que motivou a mudança.
+  - **What changes:** a lista objetiva das alterações.
+  - **Tests:** o que foi testado e como (testes automatizados, passos manuais).
+  - **Dependency:** o PR do qual este depende, se houver.
+  - **Notes:** opcional, para qualquer coisa a mais.
 - Toda documentação existe em `docs/pt-BR/` (fonte) e `docs/en/` (tradução), com o mesmo nome de arquivo. Um PR que muda um documento atualiza os dois.
 
 ## Issues
