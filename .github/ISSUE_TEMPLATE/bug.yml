@@ -1,0 +1,46 @@
+name: "Bug (Fix)"
+description: "Algo não funciona como deveria / Something does not work as it should"
+labels: ["fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Problemas de segurança **não** devem ser reportados aqui: fale diretamente com os mantenedores.
+        Security problems must **not** be reported here: contact the maintainers directly.
+  - type: textarea
+    id: description
+    attributes:
+      label: "Descrição do bug / Bug description"
+      description: "O que deu errado, de forma objetiva. / What went wrong, objectively."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Passos para reproduzir / Steps to reproduce"
+      description: "Lista numerada do caminho exato que causa o erro. / Numbered list of the exact path that causes the error."
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: "Comportamento esperado vs. atual / Expected vs. actual behavior"
+      description: "O que deveria ter acontecido e o que realmente aconteceu. / What should have happened and what actually happened."
+      value: |
+        **Esperado / Expected:**
+
+        **Atual / Actual:**
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Ambiente / Environment"
+      description: "Sistema operacional, navegador, versões do projeto, do Node e do banco, ou dispositivo. / OS, browser, project, Node and database versions, or device."
+      placeholder: "ex.: Ubuntu 24.04, Chrome 140, open-commerce 0.1.0, Node 26.15, PostgreSQL 18"
+    validations:
+      required: true

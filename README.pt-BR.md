@@ -5,7 +5,7 @@
 Uma base open-source de e-commerce para lojas brasileiras: **uma loja por deploy**. Clone, suba localmente com Docker e adapte para começar a vender, sem escrever do zero todo o boilerplate de uma loja online.
 
 > [!NOTE]
-> **Status: planejamento.** O design e o plano de implementação estão aprovados. O código começa pela fase F0 (Fundação). Nada abaixo pode ser usado ainda: descreve o que está sendo construído.
+> **Status: início do desenvolvimento (fase F0, Fundação).** O esqueleto do backend compila, sobe com o Docker Compose e é testado no CI. As funcionalidades abaixo ainda não existem: descrevem o que está sendo construído.
 
 ## O que vai ter
 
@@ -68,11 +68,12 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 
 ## Como contribuir
 
-O projeto ainda não está pronto para contribuições externas. Quando a fase F0 for entregue, o `CONTRIBUTING.md` vai explicar a instalação e as convenções. Em resumo:
+Veja o [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) para o ambiente, o fluxo de branches e PRs, o padrão de commits e os templates de issue. Em resumo:
 
 - **Código:** código e identificadores em inglês; a interface em português do Brasil.
-- **Commits:** `feature(escopoEmCamelCase): Título`, com código de produção e testes em commits separados.
-- **Branches:** `feature/<descricao-curta>`.
+- **Commits:** `<feature|fix|hotfix|mergeback>(oQueMudou): Título` e uma frase de descrição, com código de produção e testes em commits separados.
+- **Branches:** `feature/*` e `fix/*` → `develop` → `release/<data>` → `main`; `hotfix/*` → `main`, depois `mergeback/*` → `develop`.
+- **Pull requests:** pelo menos uma aprovação e o CI verde.
 
 ## Licença
 

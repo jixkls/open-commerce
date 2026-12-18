@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: open-commerce
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:opencommerce}
+    username: ${POSTGRES_USER:opencommerce}
+    password: ${POSTGRES_PASSWORD:opencommerce}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema is owned by Flyway migrations; Hibernate only checks it.
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -1,0 +1,50 @@
+# Local development environment. Every value has a default, so `docker compose up` works with no .env file.
+#
+#   docker compose up -d postgres mailpit   # only the dependencies (run the backend from the IDE or ./mvnw)
+#   docker compose up -d --build            # everything, including the backend image
+#
+# Ports can be changed with POSTGRES_PORT, MAILPIT_SMTP_PORT, MAILPIT_UI_PORT and BACKEND_PORT.
+
+name: open-commerce
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-opencommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-opencommerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opencommerce}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql (PGDATA=/var/lib/postgresql/18/docker).
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-opencommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-opencommerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opencommerce}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

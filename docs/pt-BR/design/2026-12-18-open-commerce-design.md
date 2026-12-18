@@ -96,6 +96,7 @@ O projeto nasce das necessidades de um lojista real que vende ao mesmo tempo num
 ```
 open-commerce/
 ├── mise.toml                     # Java 25, Node (versões fixadas)
+├── docker-compose.yml            # desenvolvimento: Postgres, Mailpit, backend (e os fronts num perfil)
 ├── backend/                      # Spring Boot 4 · Java 25 · Maven
 │   ├── mvnw, pom.xml
 │   └── src/main/java/<base>/opencommerce/
@@ -120,7 +121,6 @@ open-commerce/
 ├── packages/
 │   └── api-client/               # cliente TypeScript gerado do OpenAPI (usado por admin e storefront)
 ├── infra/
-│   ├── compose.dev.yml           # Postgres, Mailpit (e opcionalmente os apps)
 │   ├── compose.prod.yml          # Nginx, backend, storefront, admin (estático), Postgres, backup
 │   └── nginx/
 └── docs/                         # cada documento existe nos dois idiomas, com o mesmo nome
@@ -328,7 +328,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 
 ### 11.1 Desenvolvimento local
 - `mise install` instala Java 25 e Node nas versões fixadas.
-- `docker compose -f infra/compose.dev.yml up` sobe Postgres e Mailpit. Os apps rodam pela IDE, por `./mvnw spring-boot:run` e por `yarn dev`, ou como containers num perfil do compose.
+- `docker compose up postgres mailpit` sobe Postgres e Mailpit; `docker compose up` sobe também o backend. Os apps rodam pela IDE, por `./mvnw spring-boot:run` e por `yarn dev`, ou como containers num perfil do compose.
 - O desenvolvimento funciona **sem nenhuma conta externa**: armazenamento local, e-mail no Mailpit e integrações desligadas por padrão. Para testar uma integração, o desenvolvedor usa credenciais de sandbox (Mercado Pago de teste, usuários de teste do ML, sandbox do Melhor Envio, homologação da Sefaz) injetadas pelo Infisical (`infisical run -- ...`).
 
 ### 11.2 Produção (deploy de referência) **[decisão]**
