@@ -1,5 +1,7 @@
 # open-commerce
 
+🌐 **English** · [Português](README.pt-BR.md)
+
 An open-source e-commerce foundation for Brazilian stores: **one store per deployment**. Clone it, run it locally with Docker, and adapt it to start selling without writing all the boilerplate of an online store from scratch.
 
 > [!NOTE]
@@ -47,14 +49,16 @@ storefront/           Reference storefront (Next.js)
 packages/api-client/  TypeScript client generated from the OpenAPI spec
 e2e/                  Playwright end-to-end tests
 infra/                Docker Compose files and deployment assets
-docs/                 Design, plans and architecture docs
+docs/en/, docs/pt-BR/ Design, plans and architecture docs (same files in both languages)
 ```
 
 ## Documentation
 
-- [Design document](docs/design/2026-12-18-open-commerce-design.md): goals, architecture, domain, integrations, security and decisions (in Portuguese).
-- [Roadmap](docs/plans/2026-12-18-roadmap.md): phases and cards with acceptance criteria (in Portuguese).
-- [Phase F0 plan](docs/plans/2026-12-18-f0-fundacao.md): step-by-step TDD plan for the foundation (in Portuguese).
+Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt-BR/`), with the same file names. The Portuguese version is the source; if the two differ, it prevails.
+
+- [Design document](docs/en/design/2026-12-18-open-commerce-design.md): goals, architecture, domain, integrations, security and decisions.
+- [Roadmap](docs/en/plans/2026-12-18-roadmap.md): phases and cards with acceptance criteria.
+- [Phase F0 plan](docs/en/plans/2026-12-18-f0-foundation.md): step-by-step TDD plan for the foundation.
 
 ## Roadmap at a glance
 

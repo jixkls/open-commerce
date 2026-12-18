@@ -1,5 +1,7 @@
 # F0 Fundação: plano de implementação
 
+> 🌐 **Português (fonte)** · [English](../../en/plans/2026-12-18-f0-foundation.md)
+
 > **Para agentes:** sub-skill obrigatória: use superpowers:subagent-driven-development (recomendado) ou superpowers:executing-plans para executar este plano tarefa por tarefa. Os passos usam checkbox (`- [ ]`).
 
 **Objetivo:** deixar o monorepo pronto para receber funcionalidades. Um clone limpo, seguido de `mise install`, `docker compose` e `./mvnw verify`, deve produzir um backend modular verificado, um contrato OpenAPI tipado consumido por admin e storefront, E2E de fumaça e CI verde.
@@ -8,7 +10,7 @@
 
 **Stack:** Java 25 (Temurin 25.0.5.1), Spring Boot 4.2.1, Spring Modulith 2.2.0, QueryDSL (`querydsl-bom` 7.8.2), springdoc 3.3.0, MapStruct 1.6.3, PostgreSQL 18, Testcontainers 2, Node 26.15.1 + corepack, Yarn 4, Vite, React, Tailwind, Next.js, openapi-typescript, openapi-fetch, Vitest, Playwright.
 
-**Spec:** `docs/design/2026-12-18-open-commerce-design.md`. **Roadmap:** `docs/plans/2026-12-18-roadmap.md` (cards F0-1 a F0-11).
+**Spec:** `docs/pt-BR/design/2026-12-18-open-commerce-design.md`. **Roadmap:** `docs/pt-BR/plans/2026-12-18-roadmap.md` (cards F0-1 a F0-11).
 
 ## Restrições globais
 - Pacote base: `io.github.jixkls.opencommerce`. groupId `io.github.jixkls`, artifactId `open-commerce-backend`.
@@ -343,7 +345,7 @@
 
 ### Tarefa 11: Documentação de arquitetura (card F0-11)
 
-**Arquivos:** criar `docs/architecture.md`, `docs/layers.md`, `docs/security.md` e `docs/secrets.md`
+**Arquivos:** criar `architecture.md`, `layers.md`, `security.md` e `secrets.md` em `docs/pt-BR/` (fonte) e a tradução de cada um, com o mesmo nome, em `docs/en/`
 
 - [ ] **Passo 1:** `architecture.md` com:
   - o mapa dos módulos (§5 do design);

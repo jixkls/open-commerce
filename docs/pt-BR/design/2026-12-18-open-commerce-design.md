@@ -1,5 +1,7 @@
 # open-commerce: documento de design
 
+> 🌐 **Português (fonte)** · [English](../../en/design/2026-12-18-open-commerce-design.md)
+
 - **Data:** 2026-12-18
 - **Status:** aprovado
 - **Repositório:** `github.com/jixkls/open-commerce` (Apache 2.0)
@@ -121,19 +123,22 @@ open-commerce/
 │   ├── compose.dev.yml           # Postgres, Mailpit (e opcionalmente os apps)
 │   ├── compose.prod.yml          # Nginx, backend, storefront, admin (estático), Postgres, backup
 │   └── nginx/
-└── docs/
-    ├── architecture.md           # visão geral e mapa de módulos
-    ├── layers.md                 # responsabilidade de cada camada (ver §6)
-    ├── security.md
-    ├── deploy.md                 # VPS + Cloudflare + DNS + backups + checklist de go-live
-    └── design/                   # documentos de design (este arquivo)
+└── docs/                         # cada documento existe nos dois idiomas, com o mesmo nome
+    ├── pt-BR/                    # fonte
+    │   ├── architecture.md       # visão geral e mapa de módulos
+    │   ├── layers.md             # responsabilidade de cada camada (ver §6)
+    │   ├── security.md
+    │   ├── deploy.md             # VPS + Cloudflare + DNS + backups + checklist de go-live
+    │   ├── design/               # documentos de design (este arquivo)
+    │   └── plans/                # roadmap e planos de implementação
+    └── en/                       # tradução em inglês, mesma estrutura
 ```
 
 O nome do pacote base fica **[a cargo do builder]**, por exemplo `io.github.jixkls.opencommerce`.
 
 ## 6. Camadas dentro de cada módulo
 
-Todo módulo segue a mesma estrutura. O documento `docs/layers.md` é **entrega obrigatória** da fundação, porque o mantenedor pediu que a responsabilidade de cada camada fique bem documentada.
+Todo módulo segue a mesma estrutura. O documento `docs/<idioma>/layers.md` é **entrega obrigatória** da fundação, porque o mantenedor pediu que a responsabilidade de cada camada fique bem documentada.
 
 | Camada | Pode | Não pode |
 |---|---|---|
@@ -332,7 +337,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - Cloudflare: DNS com proxy, WAF gratuito, regras da §10, R2 na mesma conta e imagens no subdomínio.
 - **Roteamento [proposta]:** tudo sob o domínio da loja, com `/api` encaminhado ao backend pelo Nginx e o admin num subdomínio (ex.: `admin.<dominio>`). Isso evita problemas de CORS e de cookies entre domínios.
 - **Observabilidade mínima [proposta]:** logs estruturados (JSON), health checks do Actuator e um monitor de disponibilidade externo e gratuito. Uma stack de observabilidade completa fica fora do escopo.
-- **Checklist de go-live** (em `docs/deploy.md`): DNS apontado para a VPS, lista de redirecionamentos 301 preenchida (se houver migração), auditoria de segurança concluída, backups testados, e dumps de plataformas antigas guardados criptografados e com acesso restrito (LGPD).
+- **Checklist de go-live** (em `docs/<idioma>/deploy.md`): DNS apontado para a VPS, lista de redirecionamentos 301 preenchida (se houver migração), auditoria de segurança concluída, backups testados, e dumps de plataformas antigas guardados criptografados e com acesso restrito (LGPD).
 
 ## 12. API e contrato
 - REST/JSON, com prefixos separados: `/api/store/**` (público e cliente), `/api/admin/**` (admin) e `/api/webhooks/**`.
@@ -365,14 +370,14 @@ Cada fase vira um *projeto* no Linear, e os cards saem do plano de implementaç�
 
 | Fase | Conteúdo |
 |---|---|
-| **F0 Fundação** | Monorepo, `mise.toml`, Maven Wrapper, esqueleto Spring Boot 4 com os módulos vazios e o teste do Modulith, Flyway, QueryDSL (fork) configurado, Envers, springdoc + geração do cliente TS, workspaces Yarn com admin e storefront vazios, compose de dev, CI, `docs/architecture.md`, `docs/layers.md`, `.env.example`, Infisical. **Spike primeiro:** QueryDSL fork + Hibernate 7 + Java 25 (plano B na §3). |
+| **F0 Fundação** | Monorepo, `mise.toml`, Maven Wrapper, esqueleto Spring Boot 4 com os módulos vazios e o teste do Modulith, Flyway, QueryDSL (fork) configurado, Envers, springdoc + geração do cliente TS, workspaces Yarn com admin e storefront vazios, compose de dev, CI, `docs/<idioma>/architecture.md`, `docs/<idioma>/layers.md`, `.env.example`, Infisical. **Spike primeiro:** QueryDSL fork + Hibernate 7 + Java 25 (plano B na §3). |
 | **F1 Identidade** | Usuários admin, papéis, login com sessão, 2FA, auditoria básica; casca do admin com o seletor de mundo. |
 | **F2 Catálogo (Loja)** | Categorias, produtos, variações, imagens (armazenamento local e R2), estoque com movimentos, integridade (§7.2.1), histórico (§7.5), SEO; telas do admin; API pública; storefront com listagem e página de produto (SSR, JSON-LD, sitemap). Os campos fiscais existem, mas são opcionais. |
 | **F3 Cliente, carrinho e checkout** | Checkout sem senha (§7.2), PF/PJ, endereços, carrinho, cotação de frete (Melhor Envio), cupons, criação de pedido com reserva de estoque. |
 | **F4 Pagamento** | Mercado Pago com PIX e cartão, webhooks, máquina de estados e linha do tempo do pedido, acompanhamento pelo cliente (link e conta). |
 | **F5 Envio e e-mails** | Código de rastreio informado no admin (§8.2), e-mails transacionais, tela de e-mails enviados. |
 | **F7 Conteúdo** | Banners, blog, redirecionamentos 301. |
-| **F9 Produção** | Compose de produção (com suporte a override de front próprio), Nginx, Cloudflare, hardening da VPS, backups, observabilidade mínima, **auditoria de segurança**, `docs/deploy.md` com o checklist de go-live. |
+| **F9 Produção** | Compose de produção (com suporte a override de front próprio), Nginx, Cloudflare, hardening da VPS, backups, observabilidade mínima, **auditoria de segurança**, `docs/<idioma>/deploy.md` com o checklist de go-live. |
 
 O storefront de referência é construído **primeiro** **[decisão]**, ao longo de F2 a F5, e serve de base para fronts próprios de lojas.
 

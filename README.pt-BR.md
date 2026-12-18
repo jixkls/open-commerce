@@ -1,0 +1,79 @@
+# open-commerce
+
+🌐 [English](README.md) · **Português**
+
+Uma base open-source de e-commerce para lojas brasileiras: **uma loja por deploy**. Clone, suba localmente com Docker e adapte para começar a vender, sem escrever do zero todo o boilerplate de uma loja online.
+
+> [!NOTE]
+> **Status: planejamento.** O design e o plano de implementação estão aprovados. O código começa pela fase F0 (Fundação). Nada abaixo pode ser usado ainda: descreve o que está sendo construído.
+
+## O que vai ter
+
+- **Painel admin:** um lugar só para gerir a loja e os canais de venda externos, com um "mundo" separado por canal (primeiro a loja própria, depois o Mercado Livre). Cobre produtos, categorias, preços, estoque, pedidos, envio e rastreio, cupons, banners, blog, redirecionamentos 301 e o registro dos e-mails enviados.
+- **Storefront de referência:** renderizado no servidor para SEO, com catálogo, carrinho, checkout, pagamento, acompanhamento do pedido e conta do cliente. Cada loja pode construir o próprio front a partir dele, usando a mesma API.
+- **Checkout sem senha:** criar conta é opcional. O cliente entra com um código de uso único enviado por e-mail.
+- **Integrações, cada uma atrás de uma interface:**
+  - Mercado Pago (PIX e cartão) para pagamentos;
+  - Melhor Envio para frete;
+  - NF-e via Sefaz para notas fiscais;
+  - Mercado Livre como canal de venda;
+  - Resend para e-mail.
+
+  Cada uma também tem uma implementação falsa, para o desenvolvimento não precisar de conta externa.
+- **Segurança e integridade dos dados desde o início:**
+  - cookies de sessão com proteção contra CSRF;
+  - 2FA obrigatório no admin;
+  - soft delete e chaves estrangeiras restritivas;
+  - histórico só de inserção e trilha de auditoria;
+  - exportação e anonimização pela LGPD.
+
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| Backend | Java 25, Spring Boot 4, Spring Modulith (monólito modular), Spring Data JPA + QueryDSL, Flyway, PostgreSQL 18 |
+| API | REST com contrato OpenAPI e cliente TypeScript gerado (`openapi-typescript` + `openapi-fetch`) |
+| Admin | Vite, React, TypeScript, Tailwind |
+| Storefront | Next.js (App Router, SSR), TypeScript, Tailwind |
+| Ferramentas | Maven Wrapper, workspaces do Yarn 4, `mise`, Docker Compose, Testcontainers, Playwright |
+| Produção | Uma VPS com Docker Compose, Nginx e Cloudflare (WAF, armazenamento R2) |
+
+SQL nativo e JPQL em string são proibidos. As consultas usam métodos derivados ou QueryDSL, e o build barra quem quebrar essa regra.
+
+## Estrutura do repositório (planejada)
+
+```
+backend/              Monólito modular Spring Boot
+admin/                Painel admin (Vite + React)
+storefront/           Storefront de referência (Next.js)
+packages/api-client/  Cliente TypeScript gerado a partir do spec OpenAPI
+e2e/                  Testes ponta a ponta com Playwright
+infra/                Arquivos do Docker Compose e de deploy
+docs/en/, docs/pt-BR/ Design, planos e arquitetura (mesmos arquivos nos dois idiomas)
+```
+
+## Documentação
+
+Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), com os mesmos nomes de arquivo. O português é a fonte: se as versões divergirem, vale ele.
+
+- [Documento de design](docs/pt-BR/design/2026-12-18-open-commerce-design.md): objetivos, arquitetura, domínio, integrações, segurança e decisões.
+- [Roadmap](docs/pt-BR/plans/2026-12-18-roadmap.md): fases e cards com critérios de aceite.
+- [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): plano TDD passo a passo da fundação.
+
+## Roadmap resumido
+
+- **Marco 1 (MVP):** fundação, identidade do admin, catálogo, clientes e checkout, pagamentos, envio com rastreio manual, conteúdo (banners, blog, redirecionamentos) e preparação para produção com auditoria de segurança.
+- **Marco 2:** etiqueta de envio automática, devoluções, importação por CSV, avaliações de produtos, emissão de NF-e e o canal Mercado Livre.
+- **Depois:** cache dedicado, novos canais de venda (Shopee, TikTok Shop), regras de atacado e boleto.
+
+## Como contribuir
+
+O projeto ainda não está pronto para contribuições externas. Quando a fase F0 for entregue, o `CONTRIBUTING.md` vai explicar a instalação e as convenções. Em resumo:
+
+- **Código:** código e identificadores em inglês; a interface em português do Brasil.
+- **Commits:** `feature(escopoEmCamelCase): Título`, com código de produção e testes em commits separados.
+- **Branches:** `feature/<descricao-curta>`.
+
+## Licença
+
+[Apache License 2.0](LICENSE)
