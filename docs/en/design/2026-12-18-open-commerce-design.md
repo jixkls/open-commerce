@@ -364,7 +364,7 @@ No history record may disappear. When an order's status changes, the previous on
 
 ## 14. Delivery phases
 
-Each phase becomes a *project* in Linear, and the cards come from the implementation plan.
+Each phase becomes a *milestone* of the `open-commerce` project in Linear, and the cards come from the implementation plan.
 
 ### 14.1 Milestone 1: MVP (own store selling) **[decision]**
 
