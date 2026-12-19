@@ -56,3 +56,67 @@ jobs:
       # Runs unit tests (Surefire) and *IT integration tests (Failsafe, Testcontainers on the runner's Docker).
       - name: mvn clean install
         run: ./mvnw -B -ntp clean install
+
+  frontend:
+    name: Frontend · lint, typecheck, test and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Node 26 no longer bundles corepack. Install it before setup-node: `cache: yarn` runs yarn to find the cache folder.
+      # Keep the versions in sync with mise.toml.
+      - name: Enable corepack
+        run: npm i -g corepack@0.37.0 && corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: yarn
+      - name: yarn install
+        run: yarn install --immutable
+      - name: yarn ci
+        run: yarn ci
+
+  contract:
+    name: Contract · API client up to date
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          # Read-only for the same reason as in the compile job: a partial Maven cache saved here under the same
+          # key would make the build job download plugins from Maven Central again (HTTP 429, see PR #8).
+          cache-read-only: true
+      # Runs only OpenApiExportIT (Failsafe): the Surefire filter matches nothing, so no unit test runs.
+      - name: Export the OpenAPI spec
+        working-directory: backend
+        run: ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT
+      # Node 26 no longer bundles corepack. Install it before setup-node: `cache: yarn` runs yarn to find the cache folder.
+      # Keep the versions in sync with mise.toml.
+      - name: Enable corepack
+        run: npm i -g corepack@0.37.0 && corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: yarn
+      - name: yarn install
+        run: yarn install --immutable
+      - name: Generate the API client
+        run: yarn api:generate
+      - name: Check that the API client is up to date
+        run: |
+          if [ -n "$(git status --porcelain -- packages/api-client)" ]; then
+            git diff --stat -- packages/api-client
+            git diff -- packages/api-client
+            echo "::error::The API client in packages/api-client is out of date. Fix: run 'cd backend && ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT', then 'yarn api:generate' from the repo root, and commit packages/api-client."
+            exit 1
+          fi
