@@ -21,3 +21,8 @@ management:
     web:
       exposure:
         include: health
+
+springdoc:
+  # Deterministic, diff-friendly output: the exported spec is version-controlled.
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
