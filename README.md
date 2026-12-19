@@ -53,6 +53,22 @@ docker-compose.yml    Development environment (Postgres, Mailpit, backend)
 docs/en/, docs/pt-BR/ Design, plans and architecture docs (same files in both languages)
 ```
 
+## Running locally
+
+Prerequisites: [mise](https://mise.jdx.dev) and Docker.
+
+```bash
+mise install && corepack enable && yarn install
+docker compose up -d postgres mailpit
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+- Health: <http://localhost:8080/actuator/health>
+- Mailpit (e-mails sent by the app): <http://localhost:8025>
+- `./mvnw verify` needs Docker running, because the tests use Testcontainers.
+- Every setting has a default, so no `.env` is needed. To change ports, see [`.env.example`](.env.example).
+- The `dev` profile holds the local defaults. Without it, the backend requires the `POSTGRES_*` variables and fails at startup if they are missing.
+
 ## Documentation
 
 Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt-BR/`), with the same file names. The Portuguese version is the source; if the two differ, it prevails.
