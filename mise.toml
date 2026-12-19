@@ -1,2 +1,4 @@
 [tools]
 java = "temurin-25.0.5.1+2.0.LTS"
+node = "26.15.1"
+"npm:corepack" = "0.37.0"
