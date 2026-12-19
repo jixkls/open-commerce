@@ -28,6 +28,9 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+          # Only the build job saves the cache: `clean compile` does not resolve the test, jar and install
+          # plugins, so a cache saved here would make every build job download them from Maven Central.
+          cache-read-only: true
       - name: mvn clean compile
         run: ./mvnw -B -ntp clean compile
 
