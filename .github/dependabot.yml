@@ -25,7 +25,10 @@ updates:
       github-actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /backend
+    directories:
+      - /backend
+      - /admin
+      - /storefront
     target-branch: develop
     schedule:
       interval: weekly

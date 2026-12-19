@@ -69,6 +69,27 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 - Todas as configurações têm padrão, então não é preciso um `.env`. Para mudar portas, veja [`.env.example`](.env.example).
 - O profile `dev` guarda os padrões locais. Sem ele, o backend exige as variáveis `POSTGRES_*` e falha na inicialização se faltarem.
 
+### Tudo em contêineres
+
+```bash
+docker compose --profile apps up -d --build   # backend, admin e storefront, além de postgres e mailpit
+```
+
+- Storefront: <http://localhost:3000> (`STOREFRONT_PORT`)
+- Admin: <http://localhost:8081> (`ADMIN_PORT`); faz proxy de `/api` para o backend
+- Backend: <http://localhost:8080/actuator/health>
+
+### Testes end-to-end
+
+Com a stack acima em execução:
+
+```bash
+yarn workspace e2e exec playwright install chromium   # uma vez
+yarn workspace e2e test
+```
+
+Use `STOREFRONT_URL` e `ADMIN_URL` se você mudou as portas. O mesmo smoke test roda no CI (job `E2E · smoke`).
+
 ## Documentação
 
 Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), com os mesmos nomes de arquivo. O português é a fonte: se as versões divergirem, vale ele.

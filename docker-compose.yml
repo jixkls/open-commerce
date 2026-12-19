@@ -1,9 +1,9 @@
 # Local development environment. Every value has a default, so `docker compose up` works with no .env file.
 #
-#   docker compose up -d postgres mailpit   # only the dependencies (run the backend from the IDE or ./mvnw)
-#   docker compose up -d --build            # everything, including the backend image
+#   docker compose up -d                         # only the dependencies (postgres and mailpit); run the apps from the IDE
+#   docker compose --profile apps up -d --build  # everything as containers: backend, admin and storefront too
 #
-# Ports can be changed with POSTGRES_PORT, MAILPIT_SMTP_PORT, MAILPIT_UI_PORT and BACKEND_PORT.
+# Ports can be changed with POSTGRES_PORT, MAILPIT_SMTP_PORT, MAILPIT_UI_PORT, BACKEND_PORT, ADMIN_PORT and STOREFRONT_PORT.
 
 name: open-commerce
 
@@ -32,19 +32,73 @@ services:
       - "${MAILPIT_UI_PORT:-8025}:8025"
 
   backend:
+    profiles: [apps]
     build:
       context: ./backend
     environment:
+      SPRING_PROFILES_ACTIVE: dev
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-opencommerce}
       POSTGRES_USER: ${POSTGRES_USER:-opencommerce}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opencommerce}
+      MAILPIT_HOST: mailpit
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      # The JRE image has no curl or wget: probe the actuator with bash's /dev/tcp.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080 \
+            && printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 \
+            && grep -q '"status":"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+  admin:
+    profiles: [apps]
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+    ports:
+      - "${ADMIN_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  storefront:
+    profiles: [apps]
+    build:
+      context: .
+      dockerfile: storefront/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://backend:8080
+    ports:
+      - "${STOREFRONT_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # The home page is server-rendered from the backend, so a 200 proves the whole chain.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres-data:
