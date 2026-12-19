@@ -1,0 +1,14 @@
+# Root-context builds (admin/Dockerfile, storefront/Dockerfile): keep the context small.
+# The backend builds with its own context (backend/) and .dockerignore.
+**/node_modules
+**/.next
+**/dist
+**/target
+.git
+.yarn
+backend
+docs
+e2e/test-results
+e2e/playwright-report
+.env
+.env.*
