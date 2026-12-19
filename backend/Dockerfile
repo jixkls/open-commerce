@@ -4,6 +4,12 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 
+# Without unzip, mvnw falls back to the Maven .tar.gz, whose hash differs from the
+# .zip distributionSha256Sum pinned in .mvn/wrapper/maven-wrapper.properties.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
+
 # Resolve dependencies first so this layer is cached while only sources change.
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
