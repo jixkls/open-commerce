@@ -308,7 +308,7 @@
 
 ### Task 9: CI and Dependabot (card F0-9)
 
-**Files:** create `.github/workflows/ci.yml` and `.github/dependabot.yml`
+**Files:** create `.github/workflows/ci.yml`, `.github/dependabot.yml` and `backend/.mvn/maven.config`; modify `backend/pom.xml`, `backend/.mvn/wrapper/maven-wrapper.properties` and `docker-compose.yml`
 
 - [ ] **Step 1:** `ci.yml` with three jobs on `ubuntu-latest`:
   - **backend:** `actions/setup-java` (Temurin 25, `cache: maven`) and `cd backend && ./mvnw -B verify`.
@@ -321,9 +321,20 @@
     - `cd backend && ./mvnw -B -Dit.test=OpenApiExportIT -DskipTests=false verify`;
     - `yarn api:generate`;
     - `git diff --exit-code packages/api-client || (echo "Cliente da API desatualizado: rode ./mvnw -Dit.test=OpenApiExportIT verify && yarn api:generate" && exit 1)`.
-- [ ] **Step 2:** `dependabot.yml` with the ecosystems `maven` (`/backend`), `npm` (`/`), `github-actions` (`/`) and `docker-compose` (`/infra`), all weekly.
-- [ ] **Step 3: Verify.** On the PR, all three jobs are green. For the negative test, change a field of `StoreMetaResponse` without regenerating: the `contract` job fails with the message. Then revert.
-- [ ] **Step 4: Commit** `feature(ci): Add CI pipeline and Dependabot`.
+- [ ] **Step 2:** `dependabot.yml` with the ecosystems `maven` (`/backend`), `npm` (`/`), `github-actions` (`/`), `docker` (`/backend`, for the Dockerfile) and `docker-compose` (`/`), all weekly and with one group per ecosystem (`groups` with `patterns: ["*"]`), so there is one PR per ecosystem per week.
+- [ ] **Step 3: Supply chain protection.**
+  - `maven-wrapper.properties`: `distributionSha256Sum` with the SHA-256 of `apache-maven-3.9.16-bin.zip`.
+  - `backend/.mvn/maven.config` with `--strict-checksums`: the build fails if the checksum of a downloaded artifact does not match (by default Maven only warns). Applies locally and in CI.
+  - `maven-enforcer-plugin` in `pom.xml` with the `requireReleaseDeps` and `banDynamicVersions` rules, so a `SNAPSHOT` dependency or a version range breaks the build. Check the rule names against the plugin version managed by Boot.
+  - Every Action in `ci.yml` pinned to the full commit SHA, with the version in a comment (`uses: actions/checkout@<sha> # v7`). Dependabot updates the SHA.
+  - Mailpit on a fixed version in `docker-compose.yml`, instead of `latest`.
+  - Left out on purpose: PGP signature verification of dependencies (high cost of maintaining the key list) and Docker images pinned by digest (F9).
+- [ ] **Step 4: Verify.** On the PR, all three jobs are green. Negative tests, each reverted afterwards:
+  - change a field of `StoreMetaResponse` without regenerating: the `contract` job fails with the message;
+  - change one character of `distributionSha256Sum`: `./mvnw` fails;
+  - add a dependency with version `[1.0,)`: the build fails in the Enforcer;
+  - `grep -nE "uses: [^@]+@v[0-9]" .github/workflows/*.yml` finds nothing.
+- [ ] **Step 5: Commit** `feature(ci): Add CI pipeline, Dependabot and supply chain checks`.
 
 ### Task 10: E2E infrastructure (card F0-10)
 
