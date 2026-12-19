@@ -364,7 +364,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 
 ## 14. Fases de entrega
 
-Cada fase vira um *projeto* no Linear, e os cards saem do plano de implementação.
+Cada fase vira uma *milestone* do projeto `open-commerce` no Linear, e os cards saem do plano de implementação.
 
 ### 14.1 Marco 1: MVP (loja própria vendendo) **[decisão]**
 
