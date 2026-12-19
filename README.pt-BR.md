@@ -48,7 +48,8 @@ admin/                Painel admin (Vite + React)
 storefront/           Storefront de referência (Next.js)
 packages/api-client/  Cliente TypeScript gerado a partir do spec OpenAPI
 e2e/                  Testes ponta a ponta com Playwright
-infra/                Arquivos do Docker Compose e de deploy
+infra/                Deploy de produção (compose.prod.yml, Nginx)
+docker-compose.yml    Ambiente de desenvolvimento (Postgres, Mailpit, backend)
 docs/en/, docs/pt-BR/ Design, planos e arquitetura (mesmos arquivos nos dois idiomas)
 ```
 
