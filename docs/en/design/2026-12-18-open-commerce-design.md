@@ -264,7 +264,7 @@ No history record may disappear. When an order's status changes, the previous on
 - The exact Mercado Pago API version (Payments or Orders) is **[left to the builder]**, who should follow the current recommendation of the official documentation.
 
 ### 8.2 Melhor Envio (shipping, Store world) **[decision]**
-- The quote in the cart and at checkout uses the CEP and the weight and dimensions of the variants.
+- The quote appears only at checkout, not in the cart, and uses the CEP and the weight and dimensions of the variants.
 - **In the MVP,** the label is purchased in the Melhor Envio panel and the admin enters the tracking code on the order. **After the MVP,** the admin buys and prints the label through the API, and tracking is updated by Melhor Envio webhook or by periodic polling.
 - Tracking appears in the admin ("shipments"), in the tracking link and in the customer account.
 - OAuth2 authentication of the store's account, with the token stored encrypted.
@@ -435,3 +435,4 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 | 20 | Return requested outside the system; refund only with proof of shipment or product received | maintainer |
 | 21 | MVP scope as per §14.1: coupon in; boleto and NF-e later | maintainer |
 | 22 | No customized or made-to-order products; bulk import via spreadsheet after the MVP | maintainer |
+| 23 | The last active owner cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order | maintainer |

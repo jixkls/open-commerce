@@ -264,7 +264,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - A versão exata da API do Mercado Pago (Payments ou Orders) fica **[a cargo do builder]**, que deve seguir a recomendação atual da documentação oficial.
 
 ### 8.2 Melhor Envio (frete, mundo Loja) **[decisão]**
-- A cotação no carrinho e no checkout usa o CEP e o peso e as dimensões das variações.
+- A cotação aparece só no checkout, não no carrinho, e usa o CEP e o peso e as dimensões das variações.
 - **No MVP,** a etiqueta é comprada no painel do Melhor Envio e o admin informa o código de rastreio no pedido. **Depois do MVP,** o admin compra e imprime a etiqueta pela API, e o rastreio é atualizado por webhook do Melhor Envio ou por consulta periódica.
 - O rastreio aparece no admin ("envios"), no link de acompanhamento e na conta do cliente.
 - Autenticação OAuth2 da conta da loja, com o token guardado criptografado.
@@ -435,3 +435,4 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 20 | Devolução solicitada fora do sistema; estorno só com comprovante de postagem ou produto recebido | mantenedor |
 | 21 | Escopo do MVP conforme a §14.1: cupom dentro; boleto e NF-e depois | mantenedor |
 | 22 | Sem produtos personalizados ou sob encomenda; importação em massa por planilha depois do MVP | mantenedor |
+| 23 | O último dono ativo não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago | mantenedor |
