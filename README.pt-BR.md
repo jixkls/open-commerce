@@ -96,7 +96,7 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 
 - [Documento de design](docs/pt-BR/design/2026-12-18-open-commerce-design.md): objetivos, arquitetura, domínio, integrações, segurança e decisões.
 - [Roadmap](docs/pt-BR/plans/2026-12-18-roadmap.md): fases e cards com critérios de aceite.
-- [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): plano TDD passo a passo da fundação.
+- [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): objetivos, regras firmes e critérios dos cards da fundação (guia, não roteiro).
 
 ## Roadmap resumido
 
