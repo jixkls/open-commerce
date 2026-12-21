@@ -96,7 +96,7 @@ Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt
 
 - [Design document](docs/en/design/2026-12-18-open-commerce-design.md): goals, architecture, domain, integrations, security and decisions.
 - [Roadmap](docs/en/plans/2026-12-18-roadmap.md): phases and cards with acceptance criteria.
-- [Phase F0 plan](docs/en/plans/2026-12-18-f0-foundation.md): step-by-step TDD plan for the foundation.
+- [Phase F0 plan](docs/en/plans/2026-12-18-f0-foundation.md): goals, firm rules and criteria for the foundation cards (a guide, not a script).
 
 ## Roadmap at a glance
 
