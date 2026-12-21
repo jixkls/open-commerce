@@ -10,7 +10,7 @@
 
 **Stack em uso:** Java 25, Spring Boot 4.2.1, Spring Modulith 2.2.0, QueryDSL (fork OpenFeign), springdoc, PostgreSQL 18, Testcontainers 2, Node 26 + corepack, Yarn 4, Vite, React, Tailwind, Next.js, openapi-typescript, openapi-fetch, Vitest, Playwright. As versões exatas estão no roadmap e no código.
 
-**Spec:** `docs/pt-BR/design/2026-12-18-open-commerce-design.md`. **Roadmap:** `docs/pt-BR/plans/2026-12-18-roadmap.md` (cards F0-1 a F0-12).
+**Spec:** `docs/pt-BR/design/2026-12-18-open-commerce-design.md`. **Roadmap:** `docs/pt-BR/plans/2026-12-18-roadmap.md` (cards da F0).
 
 ## Regras firmes
 Decisões do mantenedor (spec §16) que valem para toda a F0:
@@ -38,91 +38,33 @@ O código é a fonte da verdade; estas convenções vieram dos cards já entregu
 
 ---
 
-## Cards entregues
-| Card | O que entregou | PR |
+## Cards da F0
+Os critérios de aceite de cada card estão no roadmap e no Linear; aqui fica só o resumo.
+
+| Card | Situação | PR |
 |---|---|---|
-| **F0-1** Toolchain e monorepo | `mise`, workspaces Yarn, scripts na raiz, README e CONTRIBUTING | #1, #7 |
-| **F0-2** Backend e spike do QueryDSL | Spring Boot com Flyway, QueryDSL compatível com Hibernate 7 e Failsafe | #1, #4 |
-| **F0-3** Módulos e fronteiras | 15 módulos verificados pelo Modulith e regras ArchUnit, com testes negativos | #9 |
-| **F0-5** Contrato OpenAPI e `api-client` | Spec determinístico, `/api/store/meta` e cliente TypeScript gerado | #10 |
-| **F0-6** Compose de desenvolvimento | Postgres e Mailpit com valores padrão e perfil `dev` | #11 |
-| **F0-7** Esqueleto do admin | Vite + React + Tailwind consumindo o cliente gerado | #12 |
-| **F0-8** Esqueleto do storefront | Next.js com SSR consumindo o cliente gerado | #13 |
-| **F0-9** CI e Dependabot | Jobs de backend, fronts e contrato; Dependabot; proteção contra supply chain | #8, #14, #15, #17 |
-| **F0-10** Infraestrutura de E2E | Playwright com backend, admin e storefront no compose, local e no CI | #16 |
+| **F0-1** Ambiente de desenvolvimento reproduzível | entregue | #1, #7 |
+| **F0-2** Backend inicial | entregue | #1, #4 |
+| **F0-3** Módulos e fronteiras | entregue; a lista de módulos pode mudar com o F0-12 | #9 |
+| **F0-5** Contrato da API para os fronts | entregue | #10 |
+| **F0-6** Serviços locais de desenvolvimento | entregue | #11 |
+| **F0-7** Esqueleto do admin | entregue | #12 |
+| **F0-8** Esqueleto do storefront | entregue | #13 |
+| **F0-9** Integração contínua e dependências | entregue | #8, #14, #15, #17 |
+| **F0-10** Testes de ponta a ponta | entregue | #16 |
+| **F0-11** Documentação de arquitetura | aberto | |
+| **F0-12** Modelagem e base de dados | aberto | |
+
+O **F0-4** (Base compartilhada) foi cancelado: a parte de banco foi para o F0-12; o formato padrão de erros, para o F1-1; a cifra de segredos, para o F1-3; os eventos entre módulos, para o F4-1; logs e health check já estavam no F9-1.
 
 ---
 
-## F0-4 Base compartilhada
-**Objetivo:** deixar pronto o que todo módulo vai precisar para gravar dados com histórico e integridade, antes da primeira tabela de domínio.
-
-**O que precisa existir:**
-- Uma base comum para as entidades: identificador que não seja sequencial nem fácil de adivinhar, datas de criação e alteração, e proteção contra alteração simultânea. Os detalhes seguem o modelo de dados do F0-12.
-- Histórico de alterações com o autor de cada mudança.
-- Tabelas de histórico que o banco não deixa alterar nem apagar.
-- Eventos entre módulos que não se perdem quando um listener falha.
-- Segredos guardados cifrados no banco (ex.: tokens de integração).
-- Erros da API num formato padrão, sem vazar detalhes internos.
-- Logs estruturados em produção e um health check.
-
-**Critérios de aceite:**
-- Duas alterações simultâneas do mesmo registro: a segunda é recusada.
-- Toda alteração commitada gera histórico com o autor.
-- Alterar ou apagar uma linha de tabela de histórico falha no banco.
-- Um evento cujo listener falhou é reprocessado até concluir.
-- O segredo gravado no banco não é legível.
-- Um erro inesperado devolve 500 sem stack trace nem mensagem interna.
-- Nenhuma FK do schema usa `CASCADE` ou `SET NULL` (teste automatizado).
-
-**Sugestões (não obrigatórias):**
-- Envers para o histórico das entidades, com a tabela `_aud` criada na mesma migração da entidade.
-- Registro de eventos JDBC do Spring Modulith, com reprocessamento agendado das publicações que falharam.
-- `ProblemDetail` do Spring para os erros (`application/problem+json`).
-- AES-GCM com IV aleatório para os segredos, com a chave vinda da configuração e obrigatória fora do perfil `dev`.
-- Um trigger no banco que recusa `UPDATE` e `DELETE` nas tabelas de histórico.
-
-**Dicas (armadilhas já conhecidas):**
-- O Envers só grava no commit: o teste precisa de commits reais, não de transação revertida.
-- `@ApplicationModuleListener` é assíncrono: o teste precisa esperar o listener (ex.: Awaitility).
-- No Modulith 2.2, o schema do registro JDBC é o v2 (`schemas/v2/schema-postgresql.sql` do `spring-modulith-events-jdbc`), não o v1.
-
 ## F0-11 Documentação de arquitetura
-**Objetivo:** documentar a arquitetura para que quem chega ao projeto entenda como o código está organizado, onde colocar código novo e quais regras o build garante.
+**Objetivo:** quem chega ao projeto entende como o código está organizado, onde colocar código novo e quais regras o build garante.
 
-**O que precisa existir:**
-- Visão geral dos módulos e das fronteiras entre eles.
-- As camadas dentro de um módulo (§6), com exemplos do que é permitido e do que é proibido.
-- As regras de persistência e histórico que já existirem no código.
-- Segurança (esboço, completado nas fases seguintes) e como os segredos são tratados (Infisical).
+**Escopo:** módulos e fronteiras, camadas dentro de um módulo, regras de persistência e histórico que já existirem, segurança (esboço) e tratamento de segredos, em pt-BR e en. O código é a fonte da verdade: documenta o que existe.
 
-**Critérios de aceite:**
-- Cada regra que o build garante (testes de arquitetura, de módulos e de banco) aparece na documentação, com o teste que a garante.
-- Alguém novo no projeto consegue dizer em que pacote e camada vai um código novo só lendo os documentos.
-- Todos os caminhos citados nos documentos existem.
-- Os documentos existem em `docs/pt-BR/` (fonte) e em `docs/en/` (tradução), com o mesmo nome de arquivo.
+## F0-12 Modelagem e base de dados
+**Objetivo:** ter um modelo de dados pensado a partir das funcionalidades, revisado pelos pares, e a base de banco que todas as tabelas vão usar, antes das primeiras tabelas de domínio.
 
-**Sugestões (não obrigatórias):** dividir em `architecture.md`, `layers.md`, `security.md` e `secrets.md`. O código é a fonte da verdade: documentar o que existe, não o que o plano previa.
-
-## F0-12 Modelagem de dados
-**Objetivo:** desenhar do zero o modelo de dados do sistema, a partir das funcionalidades que vão existir (roadmap e spec), antes das primeiras tabelas de domínio. A modelagem é livre: quem faz decide estrutura, nomes, tipos, status e relações. A qualidade vem da revisão dos pares no PR.
-
-**O que precisa existir:**
-- Um modelo que atenda as funcionalidades do Marco 1 sem fechar portas para o Marco 2.
-- Uma representação que os pares consigam revisar (diagrama, documento ou os dois; formato livre), versionada no repositório.
-- O porquê de cada escolha que não seja óbvia: por que uma tabela existe, o que cada status significa, o que fica de fora.
-
-**Regras firmes:** as da spec §7.2.1 (nada com histórico é apagado; FKs sem `CASCADE`; restrições no banco; todo produto tem categoria principal), histórico append-only sem event sourcing (§7.5) e clientes PF e PJ desde o início.
-
-**Pontos já conversados (ponto de partida, não obrigação):**
-- estoque único por SKU, compartilhado entre Loja e Mercado Livre: uma venda em qualquer canal baixa o mesmo saldo. Isso coloca em revisão a decisão 6 da §16;
-- sem margem de segurança no estoque enviado ao Mercado Livre;
-- estoque nunca negativo; no lugar, aviso de estoque baixo;
-- vendas simultâneas tratadas com lock otimista, idempotência e deduplicação;
-- em aberto: um pedido com Pix ainda não pago segura a unidade ou não.
-
-**Critérios de aceite:**
-- Cada funcionalidade do Marco 1 no roadmap tem onde guardar seus dados no modelo.
-- Todo status ou enum vem com o significado de cada valor.
-- O modelo respeita as regras firmes acima.
-- O PR é revisado e aprovado pelos pares.
-- A §7 da spec (pt-BR e en) aponta para o modelo no lugar do esboço antigo.
+**Escopo:** o modelo (formato livre, versionado no repositório) e a base comum do banco, já implementada. Inclui decidir se o estoque é separado por canal ou compartilhado entre Loja e Mercado Livre (§16, item 6, em revisão) e se um pedido com Pix ainda não pago segura a unidade. As tabelas de cada funcionalidade ficam nos cards delas.
