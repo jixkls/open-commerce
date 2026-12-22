@@ -1,0 +1,14 @@
+# Local development defaults (Docker Compose: postgres and mailpit). Never use this profile in production.
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:opencommerce}
+    username: ${POSTGRES_USER:opencommerce}
+    password: ${POSTGRES_PASSWORD:opencommerce}
+  mail:
+    host: ${MAILPIT_HOST:localhost}
+    port: ${MAILPIT_SMTP_PORT:1025}
+
+opencommerce:
+  security:
+    # Public development-only 32-byte AES-256 key. Never use in production.
+    encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}

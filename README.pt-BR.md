@@ -5,7 +5,7 @@
 Uma base open-source de e-commerce para lojas brasileiras: **uma loja por deploy**. Clone, suba localmente com Docker e adapte para começar a vender, sem escrever do zero todo o boilerplate de uma loja online.
 
 > [!NOTE]
-> **Status: planejamento.** O design e o plano de implementação estão aprovados. O código começa pela fase F0 (Fundação). Nada abaixo pode ser usado ainda: descreve o que está sendo construído.
+> **Status: início do desenvolvimento (fase F0, Fundação).** O esqueleto do backend compila, sobe com o Docker Compose e é testado no CI. As funcionalidades abaixo ainda não existem: descrevem o que está sendo construído.
 
 ## O que vai ter
 
@@ -48,9 +48,47 @@ admin/                Painel admin (Vite + React)
 storefront/           Storefront de referência (Next.js)
 packages/api-client/  Cliente TypeScript gerado a partir do spec OpenAPI
 e2e/                  Testes ponta a ponta com Playwright
-infra/                Arquivos do Docker Compose e de deploy
+infra/                Deploy de produção (compose.prod.yml, Nginx)
+docker-compose.yml    Ambiente de desenvolvimento (Postgres, Mailpit, backend)
 docs/en/, docs/pt-BR/ Design, planos e arquitetura (mesmos arquivos nos dois idiomas)
 ```
+
+## Rodando localmente
+
+Pré-requisitos: [mise](https://mise.jdx.dev) e Docker.
+
+```bash
+mise install && corepack enable && yarn install
+docker compose up -d postgres mailpit
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+- Health: <http://localhost:8080/actuator/health>
+- Mailpit (e-mails enviados pela aplicação): <http://localhost:8025>
+- `./mvnw verify` exige o Docker em execução, pois os testes usam Testcontainers.
+- Todas as configurações têm padrão, então não é preciso um `.env`. Para mudar portas, veja [`.env.example`](.env.example).
+- O profile `dev` guarda os padrões locais. Sem ele, o backend exige as variáveis `POSTGRES_*` e falha na inicialização se faltarem.
+
+### Tudo em contêineres
+
+```bash
+docker compose --profile apps up -d --build   # backend, admin e storefront, além de postgres e mailpit
+```
+
+- Storefront: <http://localhost:3000> (`STOREFRONT_PORT`)
+- Admin: <http://localhost:8081> (`ADMIN_PORT`); faz proxy de `/api` para o backend
+- Backend: <http://localhost:8080/actuator/health>
+
+### Testes end-to-end
+
+Com a stack acima em execução:
+
+```bash
+yarn workspace e2e exec playwright install chromium   # uma vez
+yarn workspace e2e test
+```
+
+Use `STOREFRONT_URL` e `ADMIN_URL` se você mudou as portas. O mesmo smoke test roda no CI (job `E2E · smoke`).
 
 ## Documentação
 
@@ -58,7 +96,10 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 
 - [Documento de design](docs/pt-BR/design/2026-12-18-open-commerce-design.md): objetivos, arquitetura, domínio, integrações, segurança e decisões.
 - [Roadmap](docs/pt-BR/plans/2026-12-18-roadmap.md): fases e cards com critérios de aceite.
-- [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): plano TDD passo a passo da fundação.
+- [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): objetivos, regras firmes e critérios dos cards da fundação (guia, não roteiro).
+- [Arquitetura](docs/pt-BR/architecture.md): módulos, dependências entre eles e como o backend está organizado hoje.
+- [Camadas](docs/pt-BR/layers.md): onde cada tipo de classe fica dentro de um módulo e o que o build permite ou proíbe.
+- [Segurança](docs/pt-BR/security.md): controles de segurança que já existem e o esboço planejado para as próximas fases.
 
 ## Roadmap resumido
 
@@ -68,11 +109,12 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 
 ## Como contribuir
 
-O projeto ainda não está pronto para contribuições externas. Quando a fase F0 for entregue, o `CONTRIBUTING.md` vai explicar a instalação e as convenções. Em resumo:
+Veja o [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) para o ambiente, o fluxo de branches e PRs, o padrão de commits e os templates de issue. Em resumo:
 
 - **Código:** código e identificadores em inglês; a interface em português do Brasil.
-- **Commits:** `feature(escopoEmCamelCase): Título`, com código de produção e testes em commits separados.
-- **Branches:** `feature/<descricao-curta>`.
+- **Commits:** `<feature|fix|hotfix|mergeback>(whatChanged): Title` e uma frase de descrição, em inglês, com código de produção e testes em commits separados.
+- **Branches:** `feature/*` e `fix/*` → `develop` → `release/<data>` → `main`; `hotfix/*` → `main`, depois `mergeback/*` → `develop`.
+- **Pull requests:** pelo menos uma aprovação e o CI verde.
 
 ## Licença
 

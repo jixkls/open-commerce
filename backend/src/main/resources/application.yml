@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: open-commerce
+  datasource:
+    # No local defaults on purpose: production must set these. Local defaults live in application-dev.yml.
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema is owned by Flyway migrations; Hibernate only checks it.
+      ddl-auto: validate
+    properties:
+      org.hibernate.envers.audit_table_suffix: _aud
+  flyway:
+    locations: classpath:db/migration
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          # Flyway owns the event_publication table (V3__event_publication.sql).
+          enabled: false
+      staleness:
+        published: 5m
+        processing: 5m
+        resubmitted: 5m
+        check-interval: 1m
+
+server:
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  # Deterministic, diff-friendly output: the exported spec is version-controlled.
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
+
+opencommerce:
+  security:
+    # No production default on purpose: must be a 32-byte Base64 AES-256 key.
+    encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+logging:
+  structured:
+    format:
+      console: ecs

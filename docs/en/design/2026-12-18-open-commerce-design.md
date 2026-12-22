@@ -8,6 +8,8 @@
 
 In this document, **[decision]** marks something the project maintainer decided. **[proposal]** marks a choice made by the planner, accepted by the maintainer but still open to correction. **[left to the builder]** marks what is left for the implementer to resolve.
 
+**How to use this document:** it is a foundation, not a script. What is firm is whatever is marked **[decision]** and whatever §16 records as a maintainer decision. Everything else (**[proposal]**, sketches, and class names, libraries and mechanisms cited as examples) is a suggestion: whoever implements a card may take another path and explain the choice in the PR, where peers review it.
+
 ---
 
 ## 1. Intent and motivation
@@ -96,6 +98,7 @@ The project comes from the needs of a real merchant who sells at the same time o
 ```
 open-commerce/
 ├── mise.toml                     # Java 25, Node (pinned versions)
+├── docker-compose.yml            # development: Postgres, Mailpit, backend (and the front ends in a profile)
 ├── backend/                      # Spring Boot 4 · Java 25 · Maven
 │   ├── mvnw, pom.xml
 │   └── src/main/java/<base>/opencommerce/
@@ -120,7 +123,6 @@ open-commerce/
 ├── packages/
 │   └── api-client/               # TypeScript client generated from OpenAPI (used by admin and storefront)
 ├── infra/
-│   ├── compose.dev.yml           # Postgres, Mailpit (and optionally the apps)
 │   ├── compose.prod.yml          # Nginx, backend, storefront, admin (static), Postgres, backup
 │   └── nginx/
 └── docs/                         # each document exists in both languages, with the same name
@@ -134,7 +136,7 @@ open-commerce/
     └── en/                       # English translation, same structure
 ```
 
-The base package name is **[left to the builder]**, for example `io.github.jixkls.opencommerce`.
+The base package name is **[left to the builder]**, for example `org.opencommerce`.
 
 ## 6. Layers within each module
 
@@ -157,8 +159,10 @@ Every module follows the same structure. The document `docs/<lang>/layers.md` is
 
 ## 7. Domain
 
+> **Data modeling:** it is done from scratch in card **F0-12**, based on the features. The entities, fields and statuses mentioned in this section are an old sketch and do not define tables; they serve as a list of what the domain needs to cover.
+
 ### 7.1 Worlds (channels) in the admin **[decision]**
-The admin has a **world selector**: Store or Mercado Livre, with Shopee and TikTok in the future. Switching worlds switches the entire content of the panel. **Each world has its own products, stock and orders, with no link to the others.** The reasons:
+The admin has a **world selector**: Store or Mercado Livre, with Shopee and TikTok in the future. Switching worlds switches the entire content of the panel. **Each world has its own products, stock and orders, with no link to the others.** **Under review:** a single stock per SKU, shared between the Store and Mercado Livre, is being evaluated in the data modeling (F0-12). The reasons:
 - stores often keep dedicated stock per channel;
 - marketplaces block editing of listings that already have sales;
 - some products cannot be displayed on certain marketplaces due to platform policy.
@@ -171,7 +175,7 @@ A **master catalog** was considered and discarded: a single catalog, with one li
 | **Mercado Livre** | Mercado Livre | Listings, listing stock, orders and status, shipments (Mercado Envios labels), questions, invoices (ML Invoicer) |
 
 ### 7.2 Store world: main entities (draft)
-The builder refines this draft.
+An old sketch with no specification value: the F0-12 data model replaces this list.
 
 - **Category:** hierarchical (parent/child), with slug and SEO fields.
 - **Product:** slug, name, description (sanitized rich text), status (`DRAFT`, `ACTIVE`, `ARCHIVED`), main category and extra categories, ordered images, options (e.g. Size, Color), SEO fields and **tax data** (NCM, origin, default CFOP, CST/CSOSN and the IBS/CBS codes, such as `cClassTrib`). The tax values come from the store's accountant; the system stores them and validates their format. They are optional until the fiscal module arrives (§8.3).
@@ -223,7 +227,7 @@ PENDING_PAYMENT ──payment approved──▶ PAID ──NF-e authorized──
        ├─ expired/declined ─▶ CANCELED     └─ refund ─▶ REFUNDED                     posted ─▶ SHIPPED ─▶ DELIVERED
 ```
 - While the fiscal module does not exist, or if it is turned off, the order goes straight from `PAID` to the shipping step.
-- When the order is created, stock is **reserved**. If the payment expires or is declined, the reservation is released. The reservation period is configurable and always longer than the PIX (Brazilian instant payment) period, so the customer cannot pay for an order that has already been canceled; before canceling, the system confirms with the gateway that there is no approved payment.
+- **[proposal, under review in F0-12]** When the order is created, stock is **reserved**. If the payment expires or is declined, the reservation is released. The reservation period is configurable and always longer than the PIX (Brazilian instant payment) period, so the customer cannot pay for an order that has already been canceled; before canceling, the system confirms with the gateway that there is no approved payment.
 - Every transition creates a history record (§7.5) and an event. The events trigger e-mails, NF-e issuance etc.
 - The exact names and transitions are **[left to the builder]**, as long as they respect this flow.
 - **Returns and exchanges [decision]:** the request is made **outside the system**, through the store's support channel (e-mail, WhatsApp etc.). The customer receives the instructions and sends the product back. The storefront does **not** have a return form. In the admin, a return has steps:
@@ -260,7 +264,7 @@ No history record may disappear. When an order's status changes, the previous on
 - The exact Mercado Pago API version (Payments or Orders) is **[left to the builder]**, who should follow the current recommendation of the official documentation.
 
 ### 8.2 Melhor Envio (shipping, Store world) **[decision]**
-- The quote in the cart and at checkout uses the CEP and the weight and dimensions of the variants.
+- The quote appears only at checkout, not in the cart, and uses the CEP and the weight and dimensions of the variants.
 - **In the MVP,** the label is purchased in the Melhor Envio panel and the admin enters the tracking code on the order. **After the MVP,** the admin buys and prints the label through the API, and tracking is updated by Melhor Envio webhook or by periodic polling.
 - Tracking appears in the admin ("shipments"), in the tracking link and in the customer account.
 - OAuth2 authentication of the store's account, with the token stored encrypted.
@@ -328,7 +332,7 @@ No history record may disappear. When an order's status changes, the previous on
 
 ### 11.1 Local development
 - `mise install` installs Java 25 and Node at the pinned versions.
-- `docker compose -f infra/compose.dev.yml up` starts Postgres and Mailpit. The apps run from the IDE, via `./mvnw spring-boot:run` and `yarn dev`, or as containers in a compose profile.
+- `docker compose up postgres mailpit` starts Postgres and Mailpit; `docker compose up` also starts the backend. The apps run from the IDE, via `./mvnw spring-boot:run` and `yarn dev`, or as containers in a compose profile.
 - Development works **without any external account**: local storage, e-mail in Mailpit and integrations off by default. To test an integration, the developer uses sandbox credentials (Mercado Pago test, ML test users, Melhor Envio sandbox, Sefaz homologation) injected by Infisical (`infisical run -- ...`).
 
 ### 11.2 Production (reference deploy) **[decision]**
@@ -364,7 +368,7 @@ No history record may disappear. When an order's status changes, the previous on
 
 ## 14. Delivery phases
 
-Each phase becomes a *project* in Linear, and the cards come from the implementation plan.
+Each phase becomes a *milestone* of the `open-commerce` project in Linear, and the cards come from the implementation plan.
 
 ### 14.1 Milestone 1: MVP (own store selling) **[decision]**
 
@@ -395,6 +399,8 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 **Preparation for the future cache [proposal]:** catalog reads go through the services and do not access the repository directly from outside the module. That way, `@Cacheable` (Spring Cache) can be added later without changing the consumers.
 
 ## 15. What is left to the builder
+- How to implement each card: code structure, names, libraries within the stack, tests and order of work, with the choices explained in the PR.
+- The data modeling (card F0-12), following the rules in §7.2.1.
 - Java base package, exact names of classes, endpoints and states (respecting this document).
 - Exact dependency versions. Use the latest stable ones compatible with Boot 4 and check the compatibility of MapStruct, springdoc and the QueryDSL fork.
 - The entity ID strategy, as long as identifiers exposed in public URLs are neither sequential nor easy to guess.
@@ -412,7 +418,7 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 | 3 | Spring Data JPA + QueryDSL (fork); no native SQL or JPQL in strings; Flyway + validate | maintainer, on a proposal |
 | 4 | R2 for files, no Cloudinary; local disk in development | maintainer |
 | 5 | Next.js storefront; Vite + React + Tailwind admin; client generated from OpenAPI | maintainer |
-| 6 | Separate worlds per channel, with no product or stock link | maintainer |
+| 6 | Separate worlds per channel, with no product or stock link (stock is under review in F0-12) | maintainer |
 | 7 | ML world: data fetched when the screen opens, plus webhooks and a local copy of orders | maintainer + accepted proposal |
 | 8 | "Copy to ML" and channels as pluggable modules | accepted proposal |
 | 9 | Individual and business customers from the start; wholesale rules out | maintainer |
@@ -423,9 +429,10 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 | 14 | Reference storefront built first; stores' own front ends start from it and consume the same API | maintainer |
 | 15 | Modular monolith (A), monorepo, events in Postgres, integrations through interfaces, code in English | maintainer, on a proposal |
 | 16 | Secrets in Infisical; security audit with the Cloudflare skill | maintainer |
-| 17 | Mercado Pago embedded checkout, session instead of JWT, MapStruct, `openapi-fetch`, time-limited stock reservation, `/api` routing and admin subdomain, passwordless customer checkout and login (code by e-mail), configurable discount by payment method, Criteria API as QueryDSL plan B | planner's proposal |
+| 17 | Mercado Pago embedded checkout, session instead of JWT, MapStruct, `openapi-fetch`, time-limited stock reservation, `/api` routing and admin subdomain, passwordless customer checkout and login (code by e-mail), configurable discount by payment method, Criteria API as QueryDSL plan B | planner's proposal (suggestions; the stock reservation is under review in F0-12) |
 | 18 | Integrity: nothing with history is deleted (soft delete), `RESTRICT` FKs, database constraints, required main category | maintainer |
 | 19 | Append-only history + Envers + events between modules; no full event sourcing | maintainer asked for the history; the mechanism is an accepted proposal |
 | 20 | Return requested outside the system; refund only with proof of shipment or product received | maintainer |
 | 21 | MVP scope as per §14.1: coupon in; boleto and NF-e later | maintainer |
 | 22 | No customized or made-to-order products; bulk import via spreadsheet after the MVP | maintainer |
+| 23 | The last active owner cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order, always through a refund (the order goes to `REFUNDED`, never straight to `CANCELED`) | maintainer |

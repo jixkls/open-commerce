@@ -8,6 +8,8 @@
 
 Neste documento, **[decisão]** marca algo que o mantenedor do projeto decidiu. **[proposta]** marca uma escolha do planejador, aceita pelo mantenedor mas ainda corrigível. **[a cargo do builder]** marca o que fica para quem implementar resolver.
 
+**Como usar este documento:** ele é base, não roteiro. Firme é o que está marcado **[decisão]** e o que a §16 registra como decisão do mantenedor. O resto (**[proposta]**, esboços, nomes de classe, bibliotecas e mecanismos citados como exemplo) é sugestão: quem implementa pode seguir outro caminho e explicar a escolha no PR, onde os pares revisam.
+
 ---
 
 ## 1. Intenção e motivação
@@ -96,6 +98,7 @@ O projeto nasce das necessidades de um lojista real que vende ao mesmo tempo num
 ```
 open-commerce/
 ├── mise.toml                     # Java 25, Node (versões fixadas)
+├── docker-compose.yml            # desenvolvimento: Postgres, Mailpit, backend (e os fronts num perfil)
 ├── backend/                      # Spring Boot 4 · Java 25 · Maven
 │   ├── mvnw, pom.xml
 │   └── src/main/java/<base>/opencommerce/
@@ -120,7 +123,6 @@ open-commerce/
 ├── packages/
 │   └── api-client/               # cliente TypeScript gerado do OpenAPI (usado por admin e storefront)
 ├── infra/
-│   ├── compose.dev.yml           # Postgres, Mailpit (e opcionalmente os apps)
 │   ├── compose.prod.yml          # Nginx, backend, storefront, admin (estático), Postgres, backup
 │   └── nginx/
 └── docs/                         # cada documento existe nos dois idiomas, com o mesmo nome
@@ -134,7 +136,7 @@ open-commerce/
     └── en/                       # tradução em inglês, mesma estrutura
 ```
 
-O nome do pacote base fica **[a cargo do builder]**, por exemplo `io.github.jixkls.opencommerce`.
+O nome do pacote base fica **[a cargo do builder]**, por exemplo `org.opencommerce`.
 
 ## 6. Camadas dentro de cada módulo
 
@@ -157,8 +159,10 @@ Todo módulo segue a mesma estrutura. O documento `docs/<idioma>/layers.md` é *
 
 ## 7. Domínio
 
+> **Modelagem de dados:** é feita do zero no card **F0-12**, a partir das funcionalidades. As entidades, campos e status citados nesta seção são um esboço antigo e não definem tabelas; servem como lista do que o domínio precisa cobrir.
+
 ### 7.1 Mundos (canais) no admin **[decisão]**
-O admin tem um **seletor de mundo**: Loja ou Mercado Livre, com Shopee e TikTok no futuro. Trocar de mundo troca o conteúdo inteiro do painel. **Cada mundo tem seus próprios produtos, estoque e pedidos, sem vínculo com os outros.** Os motivos:
+O admin tem um **seletor de mundo**: Loja ou Mercado Livre, com Shopee e TikTok no futuro. Trocar de mundo troca o conteúdo inteiro do painel. **Cada mundo tem seus próprios produtos, estoque e pedidos, sem vínculo com os outros.** **Em revisão:** o estoque único por SKU, compartilhado entre Loja e Mercado Livre, está sendo avaliado na modelagem (F0-12). Os motivos:
 - lojas frequentemente mantêm estoque dedicado por canal;
 - marketplaces bloqueiam a edição de anúncios que já têm vendas;
 - alguns produtos não podem ser exibidos em certos marketplaces por política da plataforma.
@@ -171,7 +175,7 @@ Um **catálogo mestre** foi considerado e descartado: cadastro único, com um an
 | **Mercado Livre** | O Mercado Livre | Anúncios, estoque dos anúncios, pedidos e status, envios (etiquetas do Mercado Envios), perguntas, notas fiscais (Faturador do ML) |
 
 ### 7.2 Mundo Loja: entidades principais (esboço)
-O builder refina este esboço.
+Esboço antigo, sem valor de especificação: a modelagem do F0-12 substitui esta lista.
 
 - **Category:** hierárquica (pai/filho), com slug e campos de SEO.
 - **Product:** slug, nome, descrição (rich text sanitizado), status (`DRAFT`, `ACTIVE`, `ARCHIVED`), categoria principal e categorias extras, imagens ordenadas, opções (ex.: Tamanho, Cor), campos de SEO e **dados fiscais** (NCM, origem, CFOP padrão, CST/CSOSN e os códigos de IBS/CBS, como `cClassTrib`). Os valores fiscais vêm do contador da loja; o sistema os armazena e valida o formato. Eles são opcionais até o módulo fiscal entrar (§8.3).
@@ -223,7 +227,7 @@ PENDING_PAYMENT ──pagamento aprovado──▶ PAID ──NF-e autorizada─�
        ├─ expirou/recusado ─▶ CANCELED     └─ estorno ─▶ REFUNDED                     postado ─▶ SHIPPED ─▶ DELIVERED
 ```
 - Enquanto o módulo fiscal não existir, ou se ele estiver desligado, o pedido passa direto de `PAID` para a etapa de envio.
-- Quando o pedido é criado, o estoque fica **reservado**. Se o pagamento expirar ou for recusado, a reserva é liberada. O prazo da reserva é configurável e sempre maior que o prazo do PIX, então o cliente não consegue pagar um pedido já cancelado; antes de cancelar, o sistema confirma com o gateway que não há pagamento aprovado.
+- **[proposta, em revisão no F0-12]** Quando o pedido é criado, o estoque fica **reservado**. Se o pagamento expirar ou for recusado, a reserva é liberada. O prazo da reserva é configurável e sempre maior que o prazo do PIX, então o cliente não consegue pagar um pedido já cancelado; antes de cancelar, o sistema confirma com o gateway que não há pagamento aprovado.
 - Toda transição gera um registro no histórico (§7.5) e um evento. Os eventos disparam e-mails, a emissão de NF-e etc.
 - Os nomes e transições exatos ficam **[a cargo do builder]**, desde que respeitem esse fluxo.
 - **Devoluções e trocas [decisão]:** a solicitação é feita **fora do sistema**, pelo canal de atendimento da loja (e-mail, WhatsApp etc.). O cliente recebe as instruções e envia o produto de volta. O storefront **não** tem formulário de devolução. No admin, a devolução tem etapas:
@@ -260,7 +264,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - A versão exata da API do Mercado Pago (Payments ou Orders) fica **[a cargo do builder]**, que deve seguir a recomendação atual da documentação oficial.
 
 ### 8.2 Melhor Envio (frete, mundo Loja) **[decisão]**
-- A cotação no carrinho e no checkout usa o CEP e o peso e as dimensões das variações.
+- A cotação aparece só no checkout, não no carrinho, e usa o CEP e o peso e as dimensões das variações.
 - **No MVP,** a etiqueta é comprada no painel do Melhor Envio e o admin informa o código de rastreio no pedido. **Depois do MVP,** o admin compra e imprime a etiqueta pela API, e o rastreio é atualizado por webhook do Melhor Envio ou por consulta periódica.
 - O rastreio aparece no admin ("envios"), no link de acompanhamento e na conta do cliente.
 - Autenticação OAuth2 da conta da loja, com o token guardado criptografado.
@@ -328,7 +332,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 
 ### 11.1 Desenvolvimento local
 - `mise install` instala Java 25 e Node nas versões fixadas.
-- `docker compose -f infra/compose.dev.yml up` sobe Postgres e Mailpit. Os apps rodam pela IDE, por `./mvnw spring-boot:run` e por `yarn dev`, ou como containers num perfil do compose.
+- `docker compose up postgres mailpit` sobe Postgres e Mailpit; `docker compose up` sobe também o backend. Os apps rodam pela IDE, por `./mvnw spring-boot:run` e por `yarn dev`, ou como containers num perfil do compose.
 - O desenvolvimento funciona **sem nenhuma conta externa**: armazenamento local, e-mail no Mailpit e integrações desligadas por padrão. Para testar uma integração, o desenvolvedor usa credenciais de sandbox (Mercado Pago de teste, usuários de teste do ML, sandbox do Melhor Envio, homologação da Sefaz) injetadas pelo Infisical (`infisical run -- ...`).
 
 ### 11.2 Produção (deploy de referência) **[decisão]**
@@ -364,7 +368,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 
 ## 14. Fases de entrega
 
-Cada fase vira um *projeto* no Linear, e os cards saem do plano de implementação.
+Cada fase vira uma *milestone* do projeto `open-commerce` no Linear, e os cards saem do plano de implementação.
 
 ### 14.1 Marco 1: MVP (loja própria vendendo) **[decisão]**
 
@@ -395,6 +399,8 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 **Preparação para o cache futuro [proposta]:** as leituras do catálogo passam pelos services e não acessam o repository diretamente de fora do módulo. Assim, o `@Cacheable` (Spring Cache) entra depois sem mudar quem consome.
 
 ## 15. O que fica a cargo do builder
+- Como implementar cada card: estrutura de código, nomes, bibliotecas dentro da stack, testes e ordem de trabalho, com as escolhas explicadas no PR.
+- A modelagem de dados (card F0-12), respeitando as regras da §7.2.1.
 - Pacote base Java, nomes exatos de classes, endpoints e estados (respeitando este documento).
 - Versões exatas das dependências. Usar as estáveis mais recentes compatíveis com o Boot 4 e conferir a compatibilidade de MapStruct, springdoc e do fork do QueryDSL.
 - A estratégia de ID das entidades, desde que os identificadores expostos em URLs públicas não sejam sequenciais nem fáceis de adivinhar.
@@ -412,7 +418,7 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 3 | Spring Data JPA + QueryDSL (fork); sem SQL nativo nem JPQL em string; Flyway + validate | mantenedor, sobre proposta |
 | 4 | R2 para arquivos, sem Cloudinary; disco local no desenvolvimento | mantenedor |
 | 5 | Storefront Next.js; admin Vite + React + Tailwind; cliente gerado do OpenAPI | mantenedor |
-| 6 | Mundos separados por canal, sem vínculo de produto ou estoque | mantenedor |
+| 6 | Mundos separados por canal, sem vínculo de produto ou estoque (o estoque está em revisão no F0-12) | mantenedor |
 | 7 | Mundo ML: dados buscados ao abrir a tela, mais webhooks e cópia local dos pedidos | mantenedor + proposta aceita |
 | 8 | "Copiar para o ML" e canais como módulos plugáveis | proposta aceita |
 | 9 | Clientes PF e PJ desde o início; regras de atacado fora | mantenedor |
@@ -423,9 +429,10 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 14 | Storefront de referência construído primeiro; fronts próprios de lojas partem dele e consomem a mesma API | mantenedor |
 | 15 | Monólito modular (A), monorepo, eventos no Postgres, integrações por interface, código em inglês | mantenedor, sobre proposta |
 | 16 | Segredos no Infisical; auditoria de segurança com a skill da Cloudflare | mantenedor |
-| 17 | Checkout embutido do Mercado Pago, sessão em vez de JWT, MapStruct, `openapi-fetch`, reserva de estoque com prazo, roteamento `/api` e subdomínio do admin, checkout e login do cliente sem senha (código por e-mail), desconto configurável por meio de pagamento, Criteria API como plano B do QueryDSL | proposta do planejador |
+| 17 | Checkout embutido do Mercado Pago, sessão em vez de JWT, MapStruct, `openapi-fetch`, reserva de estoque com prazo, roteamento `/api` e subdomínio do admin, checkout e login do cliente sem senha (código por e-mail), desconto configurável por meio de pagamento, Criteria API como plano B do QueryDSL | proposta do planejador (sugestões; a reserva de estoque está em revisão no F0-12) |
 | 18 | Integridade: nada com histórico é apagado (soft delete), FKs `RESTRICT`, restrições no banco, categoria principal obrigatória | mantenedor |
 | 19 | Histórico append-only + Envers + eventos entre módulos; sem event sourcing completo | mantenedor pediu o histórico; o mecanismo é proposta aceita |
 | 20 | Devolução solicitada fora do sistema; estorno só com comprovante de postagem ou produto recebido | mantenedor |
 | 21 | Escopo do MVP conforme a §14.1: cupom dentro; boleto e NF-e depois | mantenedor |
 | 22 | Sem produtos personalizados ou sob encomenda; importação em massa por planilha depois do MVP | mantenedor |
+| 23 | O último dono ativo não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago, sempre com estorno (o pedido vai para `REFUNDED`, nunca direto para `CANCELED`) | mantenedor |
