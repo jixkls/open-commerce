@@ -1,0 +1,135 @@
+package org.opencommerce.shared.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.opencommerce.shared.error.BusinessException;
+import org.opencommerce.shared.error.NotFoundException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest(GlobalExceptionHandlerTest.SampleErrorController.class)
+@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.SampleErrorController.class})
+class GlobalExceptionHandlerTest {
+
+    @Autowired
+    MockMvcTester mockMvc;
+
+    @RestController
+    static class SampleErrorController {
+
+        @GetMapping("/test/business")
+        void business() {
+            throw new BusinessException("sample-error", "Insufficient stock");
+        }
+
+        @GetMapping("/test/not-found")
+        void notFound() {
+            throw new NotFoundException("item-not-found", "Item not found");
+        }
+
+        @PostMapping("/test/validate")
+        void validate(@Valid @RequestBody SampleRequest request) {
+        }
+
+        @GetMapping("/test/unexpected")
+        void unexpected() {
+            throw new IllegalStateException("Sensitive database password leaked");
+        }
+    }
+
+    record SampleRequest(@NotBlank String name) {
+    }
+
+    @Test
+    void businessErrorReturns422ProblemDetail() {
+        assertThat(mockMvc.get().uri("/test/business"))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo(422);
+                    assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/sample-error");
+                    assertThat(json).extractingPath("$.detail").isEqualTo("Insufficient stock");
+                });
+    }
+
+    @Test
+    void notFoundReturns404() {
+        assertThat(mockMvc.get().uri("/test/not-found"))
+                .hasStatus(404)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo(404);
+                    assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/item-not-found");
+                });
+    }
+
+    @Test
+    void validationErrorReturns400WithFieldErrors() {
+        assertThat(mockMvc.post().uri("/test/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"\"}"))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/validation-error");
+                    assertThat(json).extractingPath("$.errors[0].field").isEqualTo("name");
+                });
+    }
+
+    @Test
+    void malformedJsonBodyReturns400ProblemDetail() {
+        assertThat(mockMvc.post().uri("/test/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":"))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(400));
+    }
+
+    @Test
+    void unknownRouteReturns404ProblemDetail() {
+        assertThat(mockMvc.get().uri("/test/does-not-exist"))
+                .hasStatus(404)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(404));
+    }
+
+    @Test
+    void wrongHttpMethodReturns405ProblemDetail() {
+        assertThat(mockMvc.post().uri("/test/business"))
+                .hasStatus(405)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(405));
+    }
+
+    @Test
+    void unexpectedErrorHidesDetails() {
+        assertThat(mockMvc.get().uri("/test/unexpected"))
+                .hasStatus(500)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo(500);
+                    assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/internal-error");
+                    assertThat(json).extractingPath("$.detail").asString()
+                            .doesNotContain("Sensitive database password")
+                            .doesNotContain("at org.opencommerce");
+                });
+    }
+}

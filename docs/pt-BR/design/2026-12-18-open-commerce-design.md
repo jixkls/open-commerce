@@ -435,4 +435,4 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 20 | Devolução solicitada fora do sistema; estorno só com comprovante de postagem ou produto recebido | mantenedor |
 | 21 | Escopo do MVP conforme a §14.1: cupom dentro; boleto e NF-e depois | mantenedor |
 | 22 | Sem produtos personalizados ou sob encomenda; importação em massa por planilha depois do MVP | mantenedor |
-| 23 | O último dono ativo não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago | mantenedor |
+| 23 | O último dono ativo não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago, sempre com estorno (o pedido vai para `REFUNDED`, nunca direto para `CANCELED`) | mantenedor |

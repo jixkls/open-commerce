@@ -11,8 +11,21 @@ spring:
     hibernate:
       # The schema is owned by Flyway migrations; Hibernate only checks it.
       ddl-auto: validate
+    properties:
+      org.hibernate.envers.audit_table_suffix: _aud
   flyway:
     locations: classpath:db/migration
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          # Flyway owns the event_publication table (V3__event_publication.sql).
+          enabled: false
+      staleness:
+        published: 5m
+        processing: 5m
+        resubmitted: 5m
+        check-interval: 1m
 
 server:
   forward-headers-strategy: framework
@@ -27,3 +40,19 @@ springdoc:
   # Deterministic, diff-friendly output: the exported spec is version-controlled.
   writer-with-order-by-keys: true
   writer-with-default-pretty-printer: true
+
+opencommerce:
+  security:
+    # No production default on purpose: must be a 32-byte Base64 AES-256 key.
+    encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+logging:
+  structured:
+    format:
+      console: ecs
