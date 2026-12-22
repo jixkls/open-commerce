@@ -19,6 +19,10 @@ spring:
       org.hibernate.envers.audit_table_suffix: _aud
   flyway:
     locations: classpath:db/migration
+  session:
+    jdbc:
+      # Flyway owns the spring_session tables (V7__spring_session.sql).
+      initialize-schema: never
   modulith:
     events:
       jdbc:
@@ -33,6 +37,14 @@ spring:
 
 server:
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: OC_ADMIN_SESSION
+        path: /api/admin
+        http-only: true
+        secure: true
+        same-site: lax
 
 management:
   endpoints:
