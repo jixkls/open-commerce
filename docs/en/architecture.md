@@ -2,7 +2,7 @@
 
 > 🌐 [Português (fonte)](../pt-BR/architecture.md) · **English (translation)**
 
-This document describes the architecture **that currently exists in the code** (`develop` branch, commit `bada79a`). Whenever this file diverges from the code, the code is the source of truth.
+This document describes the architecture **that currently exists in the code** (`develop` branch). Whenever this file diverges from the code, the code is the source of truth.
 
 Related documents: [Layers](layers.md) · [Security](security.md) · [Design document](design/2026-12-18-open-commerce-design.md) · [Roadmap](plans/2026-12-18-roadmap.md)
 

@@ -103,4 +103,4 @@ Enforced by: `backend/src/test/java/org/opencommerce/ModularityTest.java`.
 1. Pick the **module** in [architecture.md](architecture.md).
 2. Pick the **layer** from section 2 above.
 3. If adding a table or changing a column, add a Flyway migration under `backend/src/main/resources/db/migration/` (`ON DELETE RESTRICT` on foreign keys and `*_aud` table for audited entities, per `V1__baseline.sql`).
-4. If changing any HTTP endpoint or response DTO, regenerate the TypeScript client (`OpenApiExportIT` + `yarn api:generate`) and commit `packages/api-client/` in the same PR.
+4. If changing any HTTP endpoint or response DTO, regenerate the TypeScript client: export the OpenAPI spec with `cd backend && ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT`, then run `yarn api:generate` from the repository root, and commit `packages/api-client/` in the same PR.

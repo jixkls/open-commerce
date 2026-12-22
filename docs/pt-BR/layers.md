@@ -103,4 +103,4 @@ Garantido por: `backend/src/test/java/org/opencommerce/ModularityTest.java`.
 1. Escolha o **módulo** em [architecture.md](architecture.md).
 2. Escolha a **camada** na tabela da seção 2 deste documento.
 3. Se criar uma nova tabela ou alterar coluna, adicione uma migração Flyway em `backend/src/main/resources/db/migration/` (lembrando `ON DELETE RESTRICT` nas FKs e `*_aud` quando a entidade for auditada, conforme `V1__baseline.sql`).
-4. Se mudar qualquer endpoint HTTP ou DTO de resposta, regenere o cliente TypeScript (`OpenApiExportIT` + `yarn api:generate`) e commite `packages/api-client/` junto.
+4. Se mudar qualquer endpoint HTTP ou DTO de resposta, regenere o cliente TypeScript: exporte o OpenAPI com `cd backend && ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT`, depois rode `yarn api:generate` na raiz do repositório, e commite `packages/api-client/` junto.

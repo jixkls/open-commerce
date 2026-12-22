@@ -34,7 +34,7 @@ Documentos relacionados: [Arquitetura](architecture.md) · [Camadas](layers.md) 
 
 ## 3. Controles planejados (ainda NÃO implementados)
 
-Nenhum dos itens abaixo existe em `backend/pom.xml` ou no código até o commit `bada79a`; eles entram nas próximas fases conforme o [roadmap](plans/2026-12-18-roadmap.md) e o [design §10](design/2026-12-18-open-commerce-design.md):
+Nenhum dos itens abaixo existe em `backend/pom.xml` ou no código atual da branch `develop`; eles entram nas próximas fases conforme o [roadmap](plans/2026-12-18-roadmap.md) e o [design §10](design/2026-12-18-open-commerce-design.md):
 
 - **Autenticação e sessão:** sessões no servidor (cookie `HttpOnly`, `Secure`, `SameSite=Lax`, proteção CSRF e cookies separados para admin e cliente), sem JWT.
 - **Admin:** login com senha, 2FA (TOTP) obrigatório, bloqueio progressivo por tentativas, papéis (`dono`, `administrador`, `operador`) e auditoria das ações.

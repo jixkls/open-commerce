@@ -2,7 +2,7 @@
 
 > 🌐 **Português (fonte)** · [English](../en/architecture.md)
 
-Este documento descreve a arquitetura **que existe hoje no código** (branch `develop`, commit `bada79a`). Quando este arquivo divergir do código, vale o código.
+Este documento descreve a arquitetura **que existe hoje no código** (branch `develop`). Quando este arquivo divergir do código, vale o código.
 
 Documentos relacionados: [Camadas](layers.md) · [Segurança](security.md) · [Documento de design](design/2026-12-18-open-commerce-design.md) · [Roadmap](plans/2026-12-18-roadmap.md)
 

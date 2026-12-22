@@ -34,7 +34,7 @@ Related documents: [Architecture](architecture.md) · [Layers](layers.md) · [De
 
 ## 3. Planned controls (NOT yet implemented)
 
-None of the items below exist in `backend/pom.xml` or in the codebase as of commit `bada79a`; they arrive in subsequent phases per the [roadmap](plans/2026-12-18-roadmap.md) and [design §10](design/2026-12-18-open-commerce-design.md):
+None of the items below exist in `backend/pom.xml` or in the current code of the `develop` branch; they arrive in subsequent phases per the [roadmap](plans/2026-12-18-roadmap.md) and [design §10](design/2026-12-18-open-commerce-design.md):
 
 - **Authentication and sessions:** server-side sessions (`HttpOnly`, `Secure`, `SameSite=Lax` cookie, CSRF protection, separate cookies for admin and customer), no JWT.
 - **Admin:** password login, mandatory 2FA (TOTP), progressive lockout on failed attempts, roles (`owner`, `admin`, `operator`), and audit trail for admin actions.
