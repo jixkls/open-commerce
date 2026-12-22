@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>open-commerce — Data Model &amp; Database Foundation Specification (AUR-82)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #FAFAFB;
+    --sheet: #FFFFFF;
+    --well: #F3F4F6;
+    --well-deep: #EAECEF;
+
+    --ink: #111318;
+    --ink-2: #3F4756;
+    --ink-3: #6B7280;
+    --ink-4: #9CA3AF;
+
+    --rule: rgba(17, 19, 24, 0.085);
+    --rule-strong: rgba(17, 19, 24, 0.16);
+    --rule-hairline: rgba(17, 19, 24, 0.055);
+
+    --cobalt: #1D4ED8;
+    --cobalt-soft: rgba(29, 78, 216, 0.07);
+    --cobalt-ring: rgba(29, 78, 216, 0.24);
+
+    --forest: #15803D;
+    --forest-soft: rgba(21, 128, 61, 0.08);
+    --ochre: #B45309;
+    --ochre-soft: rgba(180, 83, 9, 0.085);
+    --crimson: #B91C1C;
+    --crimson-soft: rgba(185, 28, 28, 0.075);
+
+    --shadow-card: 0 0 0 1px rgba(17,19,24,0.065), 0 1px 2px rgba(17,19,24,0.04), 0 4px 12px -2px rgba(17,19,24,0.04);
+    --shadow-lift: 0 0 0 1px rgba(29,78,216,0.32), 0 8px 24px -4px rgba(17,19,24,0.10);
+
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 14px;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: var(--paper); color: var(--ink);
+    font-family: var(--font-sans); font-size: 14.5px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+
+  .shell { display: flex; height: 100vh; overflow: hidden; }
+
+  .rail {
+    width: 256px; flex-shrink: 0; background: var(--paper); border-right: 1px solid var(--rule);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 20px 14px 20px 16px;
+  }
+  .rail-brand { padding: 4px 10px 18px; border-bottom: 1px solid var(--rule); margin-bottom: 14px; }
+  .rail-repo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; letter-spacing: -0.02em; color: var(--ink); }
+  .rail-mark {
+    width: 22px; height: 22px; border-radius: 6px; background: var(--ink); color: #fff;
+    display: grid; place-items: center; font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  }
+  .rail-meta { margin-top: 6px; font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 8px; }
+  .rail-issue { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--cobalt); background: var(--cobalt-soft); padding: 1px 6px; border-radius: 4px; }
+
+  .nav-group { margin-bottom: 18px; }
+  .nav-group-label { font-size: 11.5px; font-weight: 600; color: var(--ink-3); padding: 0 10px 6px; }
+  .nav-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border: 0; background: transparent; color: var(--ink-2);
+    font: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+    padding: 7px 10px; border-radius: var(--r-sm); cursor: pointer;
+    transition: background 140ms var(--ease), color 140ms var(--ease);
+  }
+  .nav-btn:hover { background: var(--well); color: var(--ink); }
+  .nav-btn.active { background: var(--sheet); color: var(--cobalt); font-weight: 600; box-shadow: var(--shadow-card); }
+  .nav-btn:active { transform: scale(0.985); }
+  .nav-count { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .nav-btn.active .nav-count { color: var(--cobalt); }
+
+  .rail-foot { margin-top: auto; padding: 14px 10px 2px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+  .rail-foot strong { color: var(--ink-2); font-weight: 600; }
+
+  .stage { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .view { display: none; flex: 1; overflow-y: auto; }
+  .view.active { display: block; }
+  #view-er.active { display: flex; overflow: hidden; }
+
+  .doc { max-width: 920px; margin: 0 auto; padding: 40px 44px 88px; }
+  .doc-wide { max-width: 1080px; margin: 0 auto; padding: 36px 40px 88px; }
+
+  .page-header { padding-bottom: 24px; border-bottom: 1px solid var(--rule); margin-bottom: 32px; }
+  .page-header h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; color: var(--ink); text-wrap: balance; }
+  .page-header p { margin-top: 10px; font-size: 15px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
+
+  .kpi-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+    background: var(--rule); border: 1px solid var(--rule); border-radius: var(--r-md); overflow: hidden; margin-bottom: 32px;
+  }
+  .kpi { background: var(--sheet); padding: 16px 18px; }
+  .kpi-label { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+  .kpi-val { margin-top: 4px; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .kpi-note { margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+
+  h2.sec-title { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); margin: 36px 0 8px; text-wrap: balance; }
+  h2.sec-title:first-of-type { margin-top: 0; }
+  p.sec-lead { font-size: 14px; color: var(--ink-2); margin-bottom: 18px; max-width: 72ch; text-wrap: pretty; }
+
+  .decision-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 28px; }
+  .sheet-card { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); padding: 20px 22px; }
+  .sheet-card h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .sheet-card p { font-size: 13.5px; color: var(--ink-2); margin-bottom: 12px; }
+  .sheet-card ul { padding-left: 18px; font-size: 13.5px; color: var(--ink-2); }
+  .sheet-card li { margin-bottom: 5px; }
+  .sheet-card li strong { color: var(--ink); font-weight: 600; }
+
+  .note-bar {
+    background: var(--sheet); border-left: 3px solid var(--cobalt); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+    box-shadow: var(--shadow-card); padding: 14px 18px; margin: 20px 0 28px; font-size: 13.5px; color: var(--ink-2);
+  }
+  .note-bar strong { color: var(--ink); font-weight: 600; }
+
+  .pill { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
+  .pill-ok { background: var(--forest-soft); color: var(--forest); }
+  .pill-info { background: var(--cobalt-soft); color: var(--cobalt); }
+  .pill-warn { background: var(--ochre-soft); color: var(--ochre); }
+  .pill-cut { background: var(--crimson-soft); color: var(--crimson); }
+  .pill-neutral { background: var(--well); color: var(--ink-2); }
+
+  code { font-family: var(--font-mono); font-size: 0.87em; background: var(--well); color: var(--ink); padding: 1.5px 5px; border-radius: 4px; }
+
+  .table-wrap { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); overflow: hidden; margin-bottom: 24px; }
+  table.doc-table { width: 100%; border-collapse: collapse; }
+  table.doc-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-3); background: var(--paper); padding: 10px 16px; border-bottom: 1px solid var(--rule); }
+  table.doc-table td { padding: 12px 16px; border-bottom: 1px solid var(--rule-hairline); font-size: 13.5px; color: var(--ink-2); vertical-align: top; }
+  table.doc-table tr:last-child td { border-bottom: 0; }
+  table.doc-table td strong { color: var(--ink); font-weight: 600; }
+
+  /* ER STUDIO */
+  .er-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--paper); }
+  .er-bar {
+    display: flex; align-items: center; gap: 8px; padding: 9px 16px; min-height: 48px;
+    background: var(--sheet); border-bottom: 1px solid var(--rule); flex-wrap: nowrap; overflow-x: auto; z-index: 5;
+  }
+  .er-bar-title { font-weight: 650; font-size: 13.5px; letter-spacing: -0.015em; margin-right: 4px; white-space: nowrap; }
+  .seg-group { display: flex; gap: 3px; flex-wrap: nowrap; }
+  .filter-btn {
+    border: 1px solid transparent; background: transparent; color: var(--ink-2);
+    font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: var(--r-sm);
+    cursor: pointer; white-space: nowrap; transition: background 140ms var(--ease), color 140ms var(--ease);
+  }
+  .filter-btn:hover { background: var(--well); color: var(--ink); }
+  .filter-btn.active { background: var(--cobalt-soft); color: var(--cobalt); border-color: var(--cobalt-ring); font-weight: 600; }
+
+  .er-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .ctrl-btn {
+    height: 28px; padding: 0 10px; border-radius: var(--r-sm);
+    border: 1px solid var(--rule-strong); background: var(--sheet); color: var(--ink-2);
+    font-family: var(--font-mono); font-size: 12px; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .ctrl-btn:hover { background: var(--well); color: var(--ink); }
+  .ctrl-btn:active { transform: scale(0.97); }
+
+  .er-viewport {
+    flex: 1; position: relative; overflow: hidden; cursor: grab;
+    background-image: radial-gradient(rgba(17,19,24,0.085) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .er-viewport.dragging { cursor: grabbing; }
+  .er-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; width: 2290px; height: 1910px; }
+
+  .zone-box { position: absolute; border: 1px solid var(--rule); border-radius: var(--r-lg); background: rgba(255, 255, 255, 0.62); pointer-events: none; }
+  .zone-label { position: absolute; top: 12px; left: 16px; font-size: 12.5px; font-weight: 650; color: var(--ink-2); letter-spacing: -0.01em; }
+  svg.er-svg { position: absolute; inset: 0; width: 2290px; height: 1910px; pointer-events: none; overflow: visible; }
+
+  .ent-card {
+    position: absolute; width: 244px; background: var(--sheet); border-radius: var(--r-md);
+    box-shadow: var(--shadow-card); cursor: pointer;
+    transition: opacity 160ms var(--ease), box-shadow 160ms var(--ease); overflow: hidden;
+  }
+  .ent-card.placeholder { background: rgba(255,255,255,0.88); box-shadow: none; border: 1.5px dashed rgba(29,78,216,0.45); }
+  .ent-card:hover { box-shadow: 0 0 0 1px rgba(17,19,24,0.18), 0 6px 18px -4px rgba(17,19,24,0.10); z-index: 4; }
+  .ent-card.selected { box-shadow: var(--shadow-lift); z-index: 6; }
+  .ent-card.related { box-shadow: 0 0 0 1.5px rgba(29,78,216,0.42), 0 4px 14px -2px rgba(17,19,24,0.08); z-index: 5; }
+  .ent-card.dimmed { opacity: 0.24; }
+
+  .ent-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 11px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .ent-card.selected .ent-head { background: var(--cobalt-soft); border-bottom-color: var(--cobalt-ring); }
+  .ent-name { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink); }
+  .ent-card.selected .ent-name { color: var(--cobalt); }
+  .ent-mod { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
+
+  .ent-meta { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 11px 0; }
+  .ent-tag { font-family: var(--font-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 4px; }
+  .et-envers { background: var(--cobalt-soft); color: var(--cobalt); }
+  .et-append { background: var(--ochre-soft); color: var(--ochre); }
+  .et-soft { background: var(--forest-soft); color: var(--forest); }
+  .et-immut { background: var(--well); color: var(--ink-2); }
+  .et-tbd { background: var(--cobalt-soft); color: var(--cobalt); font-weight: 600; }
+
+  .ent-cols { list-style: none; padding: 6px 11px 9px; }
+  .ent-cols li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2.5px 0; font-family: var(--font-mono); font-size: 11px; border-bottom: 1px solid var(--rule-hairline); }
+  .ent-cols li:last-child { border-bottom: 0; }
+  .ec-l { display: flex; align-items: center; gap: 5px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ec-t { color: var(--ink-4); font-size: 10px; flex-shrink: 0; }
+  .key-b { font-size: 9px; font-weight: 600; padding: 0 4px; border-radius: 3px; }
+  .kb-pk { background: var(--ink); color: #fff; }
+  .kb-fk { background: var(--cobalt-soft); color: var(--cobalt); }
+  .kb-uk { background: var(--forest-soft); color: var(--forest); }
+  .kb-idx { background: var(--ochre-soft); color: var(--ochre); }
+
+  .er-legend {
+    position: absolute; bottom: 14px; left: 16px; z-index: 5;
+    display: flex; align-items: center; gap: 14px; flex-wrap: nowrap;
+    background: rgba(255,255,255,0.95); backdrop-filter: blur(8px);
+    box-shadow: var(--shadow-card); border-radius: var(--r-sm); padding: 6px 12px; font-size: 11.5px; color: var(--ink-2);
+  }
+  .lg-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .lg-solid { width: 18px; height: 2px; background: #64748B; }
+  .lg-dash { width: 18px; height: 0; border-top: 2px dashed var(--ochre); }
+
+  .inspector { width: 420px; flex-shrink: 0; background: var(--sheet); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  .inspector.open { display: block; }
+  .insp-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .insp-close { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+  .insp-close:hover { background: var(--well); color: var(--ink); }
+  .insp-title { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--ink); }
+  .insp-sub { margin-top: 4px; font-size: 12.5px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .insp-desc { margin-top: 12px; font-size: 13.5px; color: var(--ink-2); }
+  .insp-why { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--paper); border-left: 3px solid var(--cobalt); font-size: 12.5px; color: var(--ink-2); }
+  .insp-why strong { color: var(--ink); font-weight: 600; }
+  .insp-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); }
+  .insp-sec h4 { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-bottom: 8px; }
+  .insp-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .insp-list li { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 7px 10px; font-size: 12.5px; color: var(--ink-2); }
+  .insp-col-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .insp-col-table td { padding: 6px 4px; border-bottom: 1px solid var(--rule-hairline); vertical-align: top; }
+  .insp-col-table tr:last-child td { border-bottom: 0; }
+  .ict-name { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--ink); white-space: nowrap; padding-right: 10px !important; }
+  .ict-type { display: block; font-family: var(--font-mono); font-size: 10px; font-weight: 400; color: var(--ink-4); margin-top: 1px; }
+  .ict-desc { color: var(--ink-2); line-height: 1.45; }
+  .rel-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm);
+    padding: 7px 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink);
+    cursor: pointer; text-align: left; transition: border-color 120ms var(--ease);
+  }
+  .rel-btn:hover { border-color: var(--cobalt-ring); background: var(--cobalt-soft); }
+  .ddl-pre { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 10px 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.55; color: var(--ink-2); overflow-x: auto; white-space: pre; }
+
+  .search-row { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .search-input {
+    flex: 1; min-width: 240px; height: 38px; padding: 0 12px;
+    border: 1px solid var(--rule-strong); border-radius: var(--r-sm);
+    background: var(--well); color: var(--ink); font: inherit; font-size: 13.5px;
+    outline: none; transition: background 140ms var(--ease), border-color 140ms var(--ease);
+  }
+  .search-input:focus { background: var(--sheet); border-color: var(--cobalt); box-shadow: 0 0 0 3px var(--cobalt-soft); }
+
+  .cat-item { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); margin-bottom: 14px; overflow: hidden; }
+  .cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: var(--paper); border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+  .cat-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cat-name { font-family: var(--font-mono); font-size: 14.5px; font-weight: 600; color: var(--ink); }
+  .cat-body { padding: 16px 20px; }
+  .cat-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .cat-box { background: var(--paper); border: 1px solid var(--rule-hairline); border-radius: var(--r-sm); padding: 10px 12px; font-size: 13px; color: var(--ink-2); }
+  .cat-box strong { display: block; font-size: 11.5px; color: var(--ink); font-weight: 600; margin-bottom: 3px; }
+  .cat-col-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid var(--rule-hairline); border-radius: var(--r-sm); overflow: hidden; }
+  .cat-col-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--ink-3); background: var(--paper); padding: 7px 12px; border-bottom: 1px solid var(--rule); }
+  .cat-col-table td { padding: 8px 12px; border-bottom: 1px solid var(--rule-hairline); font-size: 13px; color: var(--ink-2); vertical-align: top; }
+  .cat-col-table tr:last-child td { border-bottom: 0; }
+  .cat-col-table .cc-col { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .cat-col-table .cc-type { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+  .cat-footer { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--ink-3); padding-top: 10px; border-top: 1px solid var(--rule-hairline); }
+
+  .mod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 28px; }
+  .mod-box { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .mod-pkg { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--cobalt); }
+  .mod-box h3 { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+  .mod-box p { font-size: 13px; color: var(--ink-2); }
+  .mod-pills { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .mod-pills span { font-family: var(--font-mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--well); color: var(--ink-2); }
+
+  .diagram-sheet { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); padding: 24px 20px; margin-bottom: 28px; overflow-x: auto; }
+
+  .adr-list { display: flex; flex-direction: column; gap: 14px; }
+  .adr-card { background: var(--sheet); border-radius: var(--r-md); box-shadow: var(--shadow-card); padding: 20px 24px; }
+  .adr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .adr-head h3 { font-size: 15.5px; font-weight: 650; letter-spacing: -0.015em; color: var(--ink); }
+  .adr-question { font-size: 13px; color: var(--ink-3); padding-left: 12px; border-left: 2px solid var(--rule-strong); margin-bottom: 10px; }
+  .adr-body { font-size: 13.5px; color: var(--ink-2); max-width: 74ch; }
+  .adr-body ul { padding-left: 18px; margin-top: 6px; }
+  .adr-body li { margin-bottom: 4px; }
+  .adr-body strong { color: var(--ink); font-weight: 600; }
+
+  @media (max-width: 980px) {
+    .rail { width: 210px; }
+    .decision-grid, .mod-grid, .cat-summary { grid-template-columns: 1fr; }
+    .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    .doc, .doc-wide { padding: 24px 20px 60px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-brand">
+      <div class="rail-repo"><span class="rail-mark">oc</span> open-commerce</div>
+      <div class="rail-meta"><span class="rail-issue">AUR-82</span> <span><a href="../../pt-BR/design/2026-12-21-database-model.html" style="color:var(--cobalt);text-decoration:none;font-weight:500;">Português</a> · EN</span></div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-group-label">Documentation</div>
+      <button class="nav-btn active" data-view="er"><span>Interactive ER diagram</span><span class="nav-count">27</span></button>
+      <button class="nav-btn" data-view="overview"><span>Overview &amp; Scope</span><span class="nav-count">F0-12</span></button>
+      <button class="nav-btn" data-view="catalog"><span>Table catalog</span><span class="nav-count">27</span></button>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-group-label">Architecture</div>
+      <button class="nav-btn" data-view="modules"><span>Modules &amp; Boundaries</span><span class="nav-count">15</span></button>
+      <button class="nav-btn" data-view="lifecycle"><span>States &amp; Integrity</span><span class="nav-count">8</span></button>
+      <button class="nav-btn" data-view="analysis"><span>Analysis &amp; Decisions</span><span class="nav-count">10</span></button>
+    </div>
+
+    <div class="rail-foot">
+      <strong>Baseline</strong><br/>
+      <code>develop</code>, design spec §7–§16 and Milestone 1 Linear cards.<br/><br/>
+      <strong>Pending</strong><br/>
+      Finalize <code>stock</code> schema after reviewing the merchant spreadsheet.
+    </div>
+  </aside>
+
+  <main class="stage">
+    <!-- VIEW 1: INTERACTIVE ER -->
+    <section class="view active" id="view-er">
+      <div class="er-main">
+        <div class="er-bar">
+          <span class="er-bar-title">ER Map</span>
+          <div class="seg-group" id="er-filters">
+            <button class="filter-btn active" data-zone="all">All</button>
+            <button class="filter-btn" data-zone="catalog">Catalog</button>
+            <button class="filter-btn" data-zone="customer">Customer &amp; Cart</button>
+            <button class="filter-btn" data-zone="commerce">Order, Payment &amp; Shipping</button>
+            <button class="filter-btn" data-zone="content">Marketing &amp; Content</button>
+            <button class="filter-btn" data-zone="infra">Shared &amp; Identity</button>
+          </div>
+          <div class="er-actions">
+            <button class="ctrl-btn" id="btn-zout" aria-label="Zoom out">-</button>
+            <button class="ctrl-btn" id="btn-zfit">Fit</button>
+            <button class="ctrl-btn" id="btn-zin" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+
+        <div class="er-viewport" id="er-viewport">
+          <div class="er-world" id="er-world">
+            <div class="zone-box" style="left:24px;top:24px;width:1256px;height:638px;"><span class="zone-label">Catalog &amp; Stock (catalog)</span></div>
+            <div class="zone-box" style="left:1304px;top:24px;width:934px;height:638px;"><span class="zone-label">Marketing &amp; Content (marketing · content)</span></div>
+            <div class="zone-box" style="left:24px;top:686px;width:620px;height:680px;"><span class="zone-label">Customer &amp; Cart (customer · cart)</span></div>
+            <div class="zone-box" style="left:668px;top:686px;width:1570px;height:680px;"><span class="zone-label">Order, Payment &amp; Shipping (order · payment · shipping)</span></div>
+            <div class="zone-box" style="left:24px;top:1390px;width:1256px;height:492px;"><span class="zone-label">Shared Infrastructure (shared · notification)</span></div>
+            <div class="zone-box" style="left:1304px;top:1390px;width:934px;height:492px;"><span class="zone-label">Identity &amp; Audit (identity)</span></div>
+            <svg class="er-svg" id="er-svg"></svg>
+          </div>
+        </div>
+
+        <div class="er-legend">
+          <span>Drag · Scroll to zoom · Click any table to inspect columns &amp; DDL</span>
+          <span class="lg-item"><span class="lg-solid"></span> same module</span>
+          <span class="lg-item"><span class="lg-dash"></span> cross-module (RESTRICT · UUID)</span>
+        </div>
+      </div>
+
+      <aside class="inspector" id="er-inspector"></aside>
+    </section>
+
+    <!-- VIEW 2: OVERVIEW -->
+    <section class="view" id="view-overview">
+      <div class="doc">
+        <div class="page-header">
+          <h1>Data model and database foundation</h1>
+          <p>Reference specification for <code>AUR-82</code> (F0-12). Consolidates the lean Milestone 1 data model, the implemented shared database foundation, and the architectural decisions guiding domain cards.</p>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-label">Modulith modules</div><div class="kpi-val">15</div><div class="kpi-note">12 active in Milestone 1</div></div>
+          <div class="kpi"><div class="kpi-label">Milestone 1 tables</div><div class="kpi-val">26 + 1</div><div class="kpi-note">1 stock placeholder</div></div>
+          <div class="kpi"><div class="kpi-label">Foreign key policy</div><div class="kpi-val">RESTRICT</div><div class="kpi-note">0 CASCADE / SET NULL</div></div>
+          <div class="kpi"><div class="kpi-label">Base migrations</div><div class="kpi-val">V2 – V4</div><div class="kpi-note">Domain tables live in feature cards</div></div>
+        </div>
+
+        <h2 class="sec-title">Key decisions in AUR-82</h2>
+        <p class="sec-lead">The two open modeling decisions raised by the card and the technical direction established after review.</p>
+
+        <div class="decision-grid">
+          <div class="sheet-card">
+            <h3>Store × Marketplaces stock <span class="pill pill-warn">Awaits spreadsheet</span></h3>
+            <p>Decouple stock by <code>sku</code> following <strong>Architecture B (Shared pool + Safety buffer)</strong>.</p>
+            <ul>
+              <li><strong>Primary sync:</strong> real-time webhooks deduplicated via <code>webhook_receipt</code>.</li>
+              <li><strong>Fallback:</strong> lightweight 5–15 min reconciliation job via <code>last_synced_at</code> (never 1s polling).</li>
+              <li><strong>Safety buffer:</strong> when available stock drops to <code>&lt;= safety_buffer</code> (e.g. 1), publish 0 to ML/Shopee/Magalu and keep the final unit exclusively on the Store to protect marketplace reputation.</li>
+              <li><strong>Spec update:</strong> supersedes §7.1 / §16 item 6 once the stock columns are finalized from the spreadsheet.</li>
+            </ul>
+          </div>
+
+          <div class="sheet-card">
+            <h3>Unpaid Pix &amp; concurrency <span class="pill pill-ok">Decided</span></h3>
+            <p>Short-lived reservation + <strong>atomic conditional update in QueryDSL</strong>.</p>
+            <ul>
+              <li><strong>Existing reservation:</strong> if Order A holds the last unit, Order B sees <code>available = 0</code> and fails immediately with out-of-stock.</li>
+              <li><strong>Simultaneous checkouts:</strong> <code>UPDATE ... SET reserved = reserved + :q WHERE (stock - reserved) &gt;= :q</code>. One returns <code>1</code> (wins), the other returns <code>0</code> (loses).</li>
+              <li><strong>Expiration:</strong> <code>payment.expires_at</code> (Pix) is always earlier than <code>order.expires_at</code>; the expiration job confirms with Mercado Pago before canceling.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h2 class="sec-title">Deliverables in AUR-82</h2>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead><tr><th style="width:18%">Status</th><th style="width:28%">Deliverable</th><th>Details</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill-ok">Existing</span></td><td><strong>15 modules + boundaries</strong></td><td><code>package-info.java</code>, <code>ModularityTest</code> and <code>ArchitectureRulesTest</code> (forbidding native SQL / string JPQL) already active on <code>develop</code>.</td></tr>
+              <tr><td><span class="pill pill-ok">Existing</span></td><td><strong>Flyway + QueryDSL + PG 18</strong></td><td><code>V1__baseline.sql</code>, <code>QuerydslConfig</code>, <code>TestcontainersConfiguration</code> and <code>QuerydslCompatibilityIT</code> passing.</td></tr>
+              <tr><td><span class="pill pill-ok">Implemented</span></td><td><strong>Shared foundation (<code>shared/</code>)</strong></td><td><code>BaseEntity</code> (UUIDv7, timestamps, <code>@Version</code>), <code>AuditRevision</code> + listener, <code>CurrentActorProvider</code>, <code>SecretCipher</code> (AES-256-GCM), <code>GlobalExceptionHandler</code> and <code>EventResubmissionConfig</code>.</td></tr>
+              <tr><td><span class="pill pill-ok">Implemented</span></td><td><strong>Base migrations (V2–V4)</strong></td><td><code>V2__audit_revision.sql</code>, <code>V3__event_publication.sql</code> (Modulith v2) and <code>V4__append_only_guard.sql</code> (<code>forbid_update_delete()</code>).</td></tr>
+              <tr><td><span class="pill pill-ok">Implemented</span></td><td><strong>Unit &amp; integration tests</strong></td><td><code>BaseEntityIT</code>, <code>SchemaValidationIT</code>, <code>ForeignKeyPolicyIT</code>, <code>AppendOnlyGuardIT</code>, <code>EventPublicationIT</code>, <code>AesGcmSecretCipherTest</code> and <code>GlobalExceptionHandlerTest</code>.</td></tr>
+              <tr><td><span class="pill pill-ok">Implemented</span></td><td><strong>Bilingual model + ER diagram</strong></td><td>Full Milestone 1 data model (<code>docs/pt-BR/design/</code> + <code>docs/en/design/</code>), documented enums, decision log and interactive ER diagram.</td></tr>
+              <tr><td><span class="pill pill-neutral">Out of scope</span></td><td><strong>Domain tables</strong></td><td><code>category</code>, <code>product</code>, <code>customer</code>, <code>orders</code>, etc. will be created in dedicated migrations inside each feature card.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: CATALOG -->
+    <section class="view" id="view-catalog">
+      <div class="doc-wide">
+        <div class="page-header">
+          <h1>Table catalog</h1>
+          <p>Searchable plain-language reference for all Milestone 1 tables, including purpose, rationale, column definitions, PostgreSQL constraints, and history policies.</p>
+        </div>
+        <div class="search-row">
+          <input type="search" id="cat-search" class="search-input" placeholder="Search by table, module, column, or rule (e.g. zip_code, dedup_key, lgpd, envers)..." />
+          <div class="seg-group" id="cat-filters">
+            <button class="filter-btn active" data-mod="all">All</button>
+            <button class="filter-btn" data-mod="catalog">catalog</button>
+            <button class="filter-btn" data-mod="customer">customer</button>
+            <button class="filter-btn" data-mod="order">order</button>
+            <button class="filter-btn" data-mod="payment">payment</button>
+            <button class="filter-btn" data-mod="shipping">shipping</button>
+            <button class="filter-btn" data-mod="identity">identity</button>
+            <button class="filter-btn" data-mod="shared">shared</button>
+          </div>
+        </div>
+        <div id="cat-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: MODULES -->
+    <section class="view" id="view-modules">
+      <div class="doc-wide">
+        <div class="page-header">
+          <h1>Modules and boundaries (Spring Modulith)</h1>
+          <p>All 15 packages under <code>io.github.jixkls.opencommerce.*</code> and how relational integrity works without breaking module isolation.</p>
+        </div>
+
+        <div class="note-bar">
+          <strong>PostgreSQL × Java boundary:</strong> In PostgreSQL, every relationship uses a real <code>FOREIGN KEY ... ON DELETE RESTRICT</code> (even across modules) to guarantee referential integrity. In Java (JPA), <code>@ManyToOne</code> associations are kept <em>inside the same module</em>; cross-module references store only the <code>UUID</code> and communicate through <code>&lt;module&gt;.api</code> (enforced at build time by <code>ModularityTest</code>).
+        </div>
+
+        <h2 class="sec-title">Cross-cutting foundation (F0 + F1)</h2>
+        <div class="mod-grid">
+          <div class="mod-box"><div class="mod-pkg">shared · OPEN</div><h3>Shared foundation</h3><p>BaseEntity, Envers, Modulith v2 events, append-only trigger, webhook deduplication and encrypted OAuth credentials.</p><div class="mod-pills"><span>BaseEntity</span><span>audit_revision</span><span>event_publication</span><span>webhook_receipt</span><span>integration_credential</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">identity · F1</div><h3>Identity &amp; Audit</h3><p>Admin users (Argon2id, roles, 2FA + JSONB recovery codes), JDBC sessions, IP lockouts and audit log.</p><div class="mod-pills"><span>admin_user</span><span>login_lockout</span><span>spring_session</span><span>audit_log</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">notification · F1-7</div><h3>Notifications</h3><p>EmailSender (Mailpit dev, Resend prod), templates, status webhooks and manual resend.</p><div class="mod-pills"><span>email_log</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">storage · F2-1</div><h3>File storage</h3><p>StorageService (local disk and Cloudflare R2/S3), public CDN and private signed-URL buckets.</p><div class="mod-pills"><span>single base storage_key</span></div></div>
+        </div>
+
+        <h2 class="sec-title">Milestone 1 — Own Store MVP (F2–F5 + F7)</h2>
+        <div class="mod-grid">
+          <div class="mod-box"><div class="mod-pkg">catalog · F2</div><h3>Catalog &amp; Stock</h3><p>N-level categories, products, SKU variants, images and SKU-decoupled stock.</p><div class="mod-pills"><span>category</span><span>product</span><span>product_category</span><span>product_image</span><span>product_variant</span><span>stock (TBD)</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">customer · F3</div><h3>Customers (PF/PJ)</h3><p>Passwordless customer (numeric/alphanumeric CPF/CNPJ), addresses, 6-digit OTP and LGPD anonymization.</p><div class="mod-pills"><span>customer</span><span>address</span><span>customer_login_code</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">cart · F3-4</div><h3>Shopping cart</h3><p>Server-side cart (anonymous cookie or authenticated customer) with automatic merge.</p><div class="mod-pills"><span>cart</span><span>cart_item</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">order · F3-7 / F3-8</div><h3>Orders &amp; Snapshots</h3><p>Server-side recalculation, immutable snapshots, indexed customer document/email, idempotency and status timeline.</p><div class="mod-pills"><span>orders</span><span>order_item</span><span>order_status_history</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">payment · F4</div><h3>Payments</h3><p>Mercado Pago (Pix and card installments), partial/full refunds, chargebacks, method discounts and history.</p><div class="mod-pills"><span>payment</span><span>payment_status_history</span><span>payment_method_config</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">shipping · F3-5 / F5-2</div><h3>Shipping</h3><p>Real-time Melhor Envio quotes and shipments with explicit destination zip code + tracking timeline.</p><div class="mod-pills"><span>shipment</span><span>shipment_event</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">marketing · F3-6 / F7-1</div><h3>Coupons &amp; Banners</h3><p>Coupons (per-CPF/CNPJ limit checked on orders) and scheduled store banners.</p><div class="mod-pills"><span>coupon</span><span>banner</span></div></div>
+          <div class="mod-box"><div class="mod-pkg">content · F7-2 / F7-3</div><h3>Blog &amp; 301 Redirects</h3><p>Sanitized/scheduled blog posts and 301 redirects with hit counter.</p><div class="mod-pills"><span>blog_post</span><span>redirect_301</span></div></div>
+        </div>
+
+        <h2 class="sec-title">Milestone 2 — Post-MVP (reserved modules)</h2>
+        <div class="mod-grid">
+          <div class="mod-box"><div class="mod-pkg">review · M2-4</div><h3>Reviews</h3><p>Verified-buyer product reviews and moderation.</p></div>
+          <div class="mod-box"><div class="mod-pkg">fiscal · F6</div><h3>NF-e (java-nfe)</h3><p>Sefaz issuance, private R2 XML/DANFE, cancellation and CC-e.</p></div>
+          <div class="mod-box"><div class="mod-pkg">channel · F8</div><h3>Marketplaces</h3><p>Mercado Livre, Shopee and Magalu via SalesChannel + stock buffer + webhook_receipt.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: LIFECYCLE -->
+    <section class="view" id="view-lifecycle">
+      <div class="doc">
+        <div class="page-header">
+          <h1>Lifecycle and integrity</h1>
+          <p>Order state machine (spec §7.3) and database-level integrity guarantees enforced in PostgreSQL.</p>
+        </div>
+
+        <div class="diagram-sheet">
+          <svg viewBox="0 0 1000 250" width="100%" style="display:block; max-width:960px; margin:0 auto;">
+            <defs>
+              <marker id="st-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/></marker>
+              <marker id="st-arr-err" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker>
+            </defs>
+            <g font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" text-anchor="middle">
+              <rect x="14" y="48" width="154" height="44" rx="8" fill="#FFFBEB" stroke="#D97706" stroke-width="1.5"/><text x="91" y="74" fill="#92400E">PENDING_PAYMENT</text>
+              <rect x="234" y="48" width="110" height="44" rx="8" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5"/><text x="289" y="74" fill="#166534">PAID</text>
+              <rect x="410" y="16" width="126" height="42" rx="8" fill="#FAFAFB" stroke="#9CA3AF" stroke-width="1.25" stroke-dasharray="4,3"/><text x="473" y="36" fill="#4B5563">INVOICED</text><text x="473" y="50" fill="#9CA3AF" font-size="9.5" font-weight="400">Milestone 2 · NF-e</text>
+              <rect x="598" y="48" width="140" height="44" rx="8" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/><text x="668" y="74" fill="#1E40AF">READY_TO_SHIP</text>
+              <rect x="782" y="48" width="94" height="44" rx="8" fill="#FAFAFB" stroke="#4B5563" stroke-width="1.5"/><text x="829" y="74" fill="#111318">SHIPPED</text>
+              <rect x="900" y="48" width="90" height="44" rx="8" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5"/><text x="945" y="74" fill="#166534">DELIVERED</text>
+              <rect x="36" y="176" width="110" height="40" rx="8" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/><text x="91" y="200" fill="#991B1B">CANCELED</text>
+              <rect x="234" y="176" width="110" height="40" rx="8" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/><text x="289" y="200" fill="#991B1B">REFUNDED</text>
+            </g>
+            <g fill="none" stroke="#64748B" stroke-width="1.6" marker-end="url(#st-arr)">
+              <path d="M 168 70 L 232 70"/><path d="M 344 58 C 372 52, 382 37, 408 37" stroke-dasharray="4,3"/>
+              <path d="M 536 37 C 562 37, 572 55, 596 62" stroke-dasharray="4,3"/><path d="M 344 76 C 425 106, 515 106, 596 76"/>
+              <path d="M 738 70 L 780 70"/><path d="M 876 70 L 898 70"/>
+            </g>
+            <g fill="none" stroke="#B91C1C" stroke-width="1.6" marker-end="url(#st-arr-err)">
+              <path d="M 91 92 L 91 174"/><path d="M 289 92 L 289 174"/>
+            </g>
+            <g font-family="Plus Jakarta Sans, sans-serif" font-size="11.5" fill="#6B7280" text-anchor="middle">
+              <text x="201" y="61">approved</text>
+              <text x="470" y="110" fill="#1D4ED8" font-weight="500">direct MVP path (fiscal disabled)</text>
+              <text x="759" y="61">dispatched</text>
+              <text x="148" y="138" fill="#991B1B">expired / rejected</text>
+              <text x="355" y="138" fill="#991B1B">refund / chargeback</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 class="sec-title">Mandatory PostgreSQL guarantees</h2>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead><tr><th style="width:22%">Policy</th><th style="width:52%">Rule enforced</th><th style="width:26%">Mechanism</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Non-sequential IDs</strong></td><td><code>UUIDv7</code> on every entity — unpredictable in public URLs and index-friendly.</td><td><code>BaseEntity</code></td></tr>
+              <tr><td><strong>Concurrency</strong></td><td><code>@Version</code> in <code>BaseEntity</code> prevents silent overwrites; stock uses atomic conditional updates via QueryDSL.</td><td><code>BaseEntity</code> + QueryDSL</td></tr>
+              <tr><td><strong>Foreign key policy</strong></td><td>No <code>ON DELETE CASCADE</code> or <code>SET NULL</code>. Always <code>RESTRICT</code>.</td><td><code>ForeignKeyPolicyIT</code></td></tr>
+              <tr><td><strong>Master data history</strong></td><td><code>category</code>, <code>product</code>, <code>product_variant</code>, <code>coupon</code>, <code>banner</code>, <code>blog_post</code> and <code>payment_method_config</code> use soft delete + <strong>Hibernate Envers</strong> (<code>_aud</code>).</td><td><code>V2__audit_revision.sql</code></td></tr>
+              <tr><td><strong>Operational history</strong></td><td><code>order_status_history</code>, <code>payment_status_history</code>, <code>shipment_event</code>, <code>audit_log</code> and future <code>stock_movement</code> are <strong>append-only</strong>.</td><td><code>V4__append_only_guard.sql</code></td></tr>
+              <tr><td><strong>LGPD + Uniqueness</strong></td><td><code>customer.document</code> and <code>email</code> use partial unique indexes (<code>WHERE anonymized_at IS NULL</code>).</td><td><code>customer</code> migration</td></tr>
+              <tr><td><strong>Encrypted secrets</strong></td><td>TOTP secrets and OAuth tokens (<code>integration_credential</code>) encrypted with AES-256-GCM.</td><td><code>SecretCipher</code></td></tr>
+              <tr><td><strong>No string SQL/JPQL</strong></td><td>Derived Spring Data queries + QueryDSL (<code>Q*</code>). Handwritten SQL only in Flyway migrations with <code>ddl-auto=validate</code>.</td><td><code>ArchitectureRulesTest</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: ANALYSIS -->
+    <section class="view" id="view-analysis">
+      <div class="doc">
+        <div class="page-header">
+          <h1>Critical analysis and decisions</h1>
+          <p>Concise architectural record of every simplification, fix, and design trade-off made during the <code>AUR-82</code> data modeling review.</p>
+        </div>
+
+        <h2 class="sec-title">Summary of changes (v1 → v2)</h2>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead><tr><th style="width:14%">Action</th><th style="width:28%">Entity / Field</th><th>Technical rationale</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill-cut">Removed</span></td><td><code>coupon_usage</code></td><td>Unnecessary for MVP. Promoting <code>customer_document</code> to an indexed column on <code>orders</code> lets us enforce per-CPF/CNPJ limits (<code>AUR-37</code>) directly against <code>orders</code> under a coupon row lock.</td></tr>
+              <tr><td><span class="pill pill-cut">Removed</span></td><td><code>admin_recovery_code</code></td><td>Moved to a <code>recovery_codes jsonb</code> column on <code>admin_user</code> (~8 static hashes only read during emergency 2FA recovery).</td></tr>
+              <tr><td><span class="pill pill-cut">Simplified</span></td><td><code>product_image</code></td><td>Reduced from 3 columns (<code>thumb</code>/<code>card</code>/<code>zoom</code>) to 1 base <code>storage_key</code> with deterministic size suffixes.</td></tr>
+              <tr><td><span class="pill pill-info">Added</span></td><td><code>webhook_receipt</code></td><td>Single deduplication table <code>PK (provider, dedup_key)</code> in <code>shared</code> covering Mercado Pago, Resend, Mercado Livre, Shopee and Magalu.</td></tr>
+              <tr><td><span class="pill pill-info">Added</span></td><td><code>login_lockout</code></td><td>Without Redis in MVP, persists progressive IP lockouts (<code>AUR-19</code>) and OTP rate limits by IP/email (<code>AUR-35</code>) across restarts.</td></tr>
+              <tr><td><span class="pill pill-info">Added</span></td><td><code>integration_credential</code></td><td>Stores AES-256-GCM encrypted OAuth tokens (Melhor Envio now; marketplaces later) plus <code>last_synced_at</code>.</td></tr>
+              <tr><td><span class="pill pill-info">Added</span></td><td><code>payment_method_config</code> + cols</td><td>Configurable payment method discount (<code>AUR-64</code>) plus <code>installments</code> (<code>AUR-65</code>) and <code>refunded_amount</code> (<code>AUR-66</code>) on <code>payment</code>.</td></tr>
+              <tr><td><span class="pill pill-ok">Fixed</span></td><td><code>shipment.destination_zip_code</code></td><td>Decouples <code>shipping</code> from <code>orders</code> JSONB snapshots; checkout quotes remain real-time using <code>address.zip_code</code>.</td></tr>
+              <tr><td><span class="pill pill-ok">Fixed</span></td><td><code>category.display_order</code></td><td>Added <code>display_order int NOT NULL DEFAULT 0</code> so merchants can sort sibling categories in navigation menus.</td></tr>
+              <tr><td><span class="pill pill-ok">Fixed</span></td><td><code>customer</code> partial UNIQUE</td><td><code>UNIQUE(document)</code> and <code>UNIQUE(email) WHERE anonymized_at IS NULL</code> prevents LGPD anonymization conflicts.</td></tr>
+              <tr><td><span class="pill pill-warn">Pending</span></td><td><code>stock</code> table</td><td>Kept as a SKU-decoupled placeholder until the merchant stock spreadsheet is reviewed.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="sec-title">Decision log by topic</h2>
+        <div class="adr-list">
+          <article class="adr-card">
+            <div class="adr-head"><h3>1. N-level category hierarchy, ordering × N:N table</h3><span class="pill pill-ok">Fixed</span></div>
+            <div class="adr-body">
+              <ul>
+                <li><strong>N-level hierarchy</strong> (e.g. <code>Apparel &gt; T-Shirts &gt; Long Sleeve</code>) comes solely from self-referencing <code>category.parent_id -&gt; category.id</code> with <code>CHECK (parent_id &lt;&gt; id)</code>.</li>
+                <li><strong>Menu ordering:</strong> handled by <code>display_order</code> on <code>category</code>.</li>
+                <li><strong>No recursive SQL:</strong> since a store has ~20–200 categories, all active rows are loaded in 1 query and the tree/descendants are resolved in memory before filtering products with QueryDSL (<code>mainCategoryId.in(descendantIds)</code>).</li>
+                <li><strong><code>product_category</code> (N:N):</strong> only exists for optional extra categories (§7.2.1); unrelated to hierarchy.</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>2. Separate <code>customer</code> table × snapshot columns on <code>orders</code></h3><span class="pill pill-ok">Kept</span></div>
+            <div class="adr-body">
+              <code>customer</code> remains its own table (separate from <code>admin_user</code>). Promoting <code>customer_document</code> and <code>customer_email</code> out of the order JSONB snapshot into indexed columns keeps historical orders immutable across LGPD anonymization, eliminates <code>coupon_usage</code>, and avoids joins on common admin searches.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>3. Audit/log tables × Grafana &amp; Prometheus</h3><span class="pill pill-ok">Separated</span></div>
+            <div class="adr-body">
+              Observability tools (Grafana/Prometheus/Loki) handle technical metrics and short-lived stdout JSON logs. <code>audit_log</code>, Envers (<code>_aud</code>), and <code>email_log</code> back <strong>admin product screens</strong> (<code>AUR-30</code>, <code>AUR-31</code>) and require ACID persistence in PostgreSQL. Envers is restricted to editable master data — never orders, payments, or shipments.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>4. <code>blog_post</code> without admin FK &amp; <code>banner</code> in the database</h3><span class="pill pill-ok">Validated</span></div>
+            <div class="adr-body">
+              <ul>
+                <li><strong>No FK from <code>blog_post</code> to <code>admin_user</code>:</strong> admin writes are already tracked by <code>audit_log</code> and Envers; without a public author profile requirement (<code>AUR-58</code>), adding a cross-module FK would add unnecessary coupling.</li>
+                <li><strong><code>banner</code> in DB:</strong> required by <code>AUR-54</code> so merchants schedule campaigns without frontend deployments. Page layout and static brand copy stay in frontend code (§1).</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>5. Shared stock × 1-second polling vs Webhooks + Buffer</h3><span class="pill pill-warn">Awaits spreadsheet</span></div>
+            <div class="adr-body">
+              1-second polling hits HTTP 429 rate limits, is slower than webhooks (1–5s), and still cannot eliminate overselling because external marketplaces do not lock our database before checkout. The target design (Architecture B) combines <strong>real-time webhooks</strong> + a <strong>5–15 min reconciliation job</strong> + a configurable <code>safety_buffer</code> that zeroes marketplace stock when available units drop to the threshold, protecting marketplace seller reputation.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>6. Multi-provider <code>webhook_receipt</code> (ML, Shopee, Magalu, MP, Resend)</h3><span class="pill pill-ok">Validated</span></div>
+            <div class="adr-body">
+              Mercado Pago, Resend, Mercado Livre, Shopee (Push Mechanism), and Magalu (Open API) all follow the lightweight notification → API fetch pattern. <code>webhook_receipt</code> does not route traffic; each provider controller validates its own signature, builds a deterministic <code>dedup_key</code> in one line (native <code>event_id</code> for MP/Resend, <code>code:order_sn:status:update_time</code> for Shopee, <code>topic:order_id:status</code> for Magalu), and acquires <code>PK (provider, dedup_key)</code>.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>7. Pix stock reservation &amp; concurrency</h3><span class="pill pill-ok">Corrected</span></div>
+            <div class="adr-body">
+              An existing reservation is never stolen by another checkout (Order B sees <code>available = 0</code>). Simultaneous checkouts at the same millisecond are serialized by an <strong>atomic conditional update in QueryDSL</strong> (<code>SET reserved = reserved + :q WHERE (stock - reserved) &gt;= :q</code>) rather than relying solely on <code>@Version</code>. <code>payment.expires_at</code> is always earlier than <code>order.expires_at</code>, and expiration confirms payment status with Mercado Pago before canceling.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>8. Shipping quotes and destination zip code</h3><span class="pill pill-ok">Fixed</span></div>
+            <div class="adr-body">
+              Checkout shipping quotes run in real time via Melhor Envio using <code>address.zip_code</code>, store origin zip code, and variant dimensions (discarded quotes are not persisted). On order placement, <code>shipment.destination_zip_code</code> is stored explicitly to keep <code>shipping</code> decoupled from <code>orders</code> JSONB.
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>9. Installments &amp; partial refunds on <code>payment</code></h3><span class="pill pill-ok">Validated</span></div>
+            <div class="adr-body">
+              <ul>
+                <li><strong><code>installments</code> (<code>smallint</code>, default <code>1</code>):</strong> Mercado Pago handles billing (never create an installments table), but storing the integer lets order screens display <em>"Card · 3x"</em> without external API calls.</li>
+                <li><strong><code>refunded_amount</code> (<code>numeric(12,2)</code>, default <code>0</code>):</strong> required for partial refunds (§7.3 / <code>AUR-66</code>), distinguishing partial refunds (<code>0 &lt; refunded_amount &lt; amount</code>) from full refunds (<code>refunded_amount = amount</code>).</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="adr-card">
+            <div class="adr-head"><h3>10. Anonymous cart × passwordless customer</h3><span class="pill pill-ok">Clarified</span></div>
+            <div class="adr-body">
+              Browsing visitors are not identified and do not create <code>customer</code> rows. Adding an item creates a <code>cart</code> with <code>customer_id = NULL</code> and an <code>anonymous_token</code> stored in an <code>HttpOnly</code> cookie. At checkout, providing CPF/CNPJ + email creates or reuses a passwordless <code>customer</code> (without leaking existing profile data); logging in later with a 6-digit email OTP merges the cookie cart into the account cart by summing matching SKU quantities.
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const TABLES = [
+  {
+    id: 'category', mod: 'catalog', x: 48, y: 66, tags: ['envers', 'soft'],
+    desc: 'Organizes the storefront menu into an N-level tree (e.g. Apparel > T-Shirts > Long Sleeve).',
+    why: 'Enables nested navigation and filtering without recursive SQL and preserves SEO when deactivated.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique category identifier (UUIDv7).'],
+      ['parent_id', 'uuid', 'FK', 'Parent category ID; NULL for top-level root categories.'],
+      ['slug', 'varchar', 'UK', 'Unique URL-friendly segment (e.g. long-sleeve-tshirts).'],
+      ['name', 'varchar', '', 'Display name shown in menus and breadcrumbs.'],
+      ['display_order', 'int', '', 'Sort order among sibling categories (0, 1, 2...).'],
+      ['seo_title', 'varchar', '', 'Custom <title> tag for search engines; falls back to name.'],
+      ['seo_description', 'varchar', '', 'Meta description for search engine snippets.'],
+      ['active', 'boolean', '', 'Soft-delete flag. Blocked if active products still point here.'],
+    ],
+    constraints: ['UNIQUE(slug)', 'CHECK(parent_id <> id)', 'CHECK(display_order >= 0)', 'FK parent_id -> category(id) RESTRICT', 'Cannot deactivate while active products exist'],
+    enums: []
+  },
+  {
+    id: 'product', mod: 'catalog', x: 350, y: 66, tags: ['envers', 'soft'],
+    desc: 'Core Store-world product record (name, description, main category, SEO and optional fiscal fields).',
+    why: 'Separates shared product attributes from sellable SKU variations stored in product_variant.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique product identifier (UUIDv7).'],
+      ['main_category_id', 'uuid', 'FK', 'Mandatory primary category (leaf). Prevents uncategorized products in PostgreSQL.'],
+      ['slug', 'varchar', 'UK', 'Unique storefront product URL slug.'],
+      ['name', 'varchar', '', 'Product display title.'],
+      ['description_html', 'text', '', 'Rich-text description sanitized server-side against XSS.'],
+      ['status', 'varchar', '', 'Lifecycle state: DRAFT, ACTIVE or ARCHIVED.'],
+      ['seo_title', 'varchar', '', 'Custom search engine / Open Graph title.'],
+      ['seo_description', 'varchar', '', 'Short SEO summary.'],
+      ['ncm', 'varchar', '', 'Brazilian NCM tax code (optional in MVP; used by Milestone 2 NF-e).'],
+      ['origin_code', 'varchar', '', 'Merchandise origin code (e.g. 0 = domestic) for NF-e.'],
+      ['default_cfop', 'varchar', '', 'Default CFOP provided by the store accountant (optional in MVP).'],
+      ['cst_csosn', 'varchar', '', 'CST/CSOSN tax classification code (optional in MVP).'],
+      ['c_class_trib', 'varchar', '', 'IBS/CBS tax reform classification code (optional in MVP).'],
+    ],
+    constraints: ['main_category_id NOT NULL (RESTRICT)', 'UNIQUE(slug)', 'Activation requires >=1 active variant with price, image, weight and dimensions'],
+    enums: ['status: DRAFT, ACTIVE, ARCHIVED']
+  },
+  {
+    id: 'product_category', mod: 'catalog', x: 48, y: 466, tags: [],
+    desc: 'Join table linking a product to optional extra categories (e.g. Sale, Best Sellers).',
+    why: 'Not used for hierarchy (parent_id handles that); only supports optional extra categories (§7.2.1).',
+    cols: [
+      ['product_id', 'uuid', 'PK,FK', 'Product ID.'],
+      ['category_id', 'uuid', 'PK,FK', 'Extra category ID.'],
+    ],
+    constraints: ['Composite PK (product_id, category_id)', 'FKs ON DELETE RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'product_image', mod: 'catalog', x: 350, y: 466, tags: [],
+    desc: 'Ordered image gallery for each product.',
+    why: 'Supports cover ordering and derives thumb, card, and zoom variants from a single storage key.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique image identifier.'],
+      ['product_id', 'uuid', 'FK', 'Owning product ID.'],
+      ['storage_key', 'varchar', '', 'Base relative storage path (e.g. products/<id>/<imgId>); _thumb/_card/_zoom derived by convention.'],
+      ['display_order', 'int', '', 'Gallery sort order (0 = cover image).'],
+      ['alt_text', 'varchar', '', 'Alternative text for accessibility and image SEO.'],
+    ],
+    constraints: ['FK product_id RESTRICT', 'CHECK(display_order >= 0)'],
+    enums: []
+  },
+  {
+    id: 'product_variant', mod: 'catalog', x: 668, y: 66, tags: ['envers', 'soft'],
+    desc: 'Sellable SKU (e.g. Black T-Shirt M) with price, option values, weight, and package dimensions.',
+    why: 'Price, SKU, weight and shipping dimensions belong to each sellable variant (simple products have 1 default variant).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique variant identifier.'],
+      ['product_id', 'uuid', 'FK', 'Parent product ID.'],
+      ['sku', 'varchar', 'UK', 'Unique stock-keeping unit bridging stock and external channels.'],
+      ['gtin', 'varchar', '', 'Optional EAN/GTIN barcode (used by marketplaces and NF-e).'],
+      ['option_values', 'jsonb', '', 'Selected option pairs (e.g. {"Color": "Black", "Size": "M"}).'],
+      ['price', 'numeric(12,2)', '', 'Current selling price in BRL (>= 0).'],
+      ['compare_at_price', 'numeric(12,2)', '', 'Optional original price for strikethrough promotions.'],
+      ['weight_grams', 'int', '', 'Weight in grams for shipping quotes.'],
+      ['height_cm', 'int', '', 'Package height in centimeters for shipping quotes.'],
+      ['width_cm', 'int', '', 'Package width in centimeters for shipping quotes.'],
+      ['length_cm', 'int', '', 'Package length in centimeters for shipping quotes.'],
+      ['active', 'boolean', '', 'Soft-delete flag preserving references from historical orders.'],
+    ],
+    constraints: ['UNIQUE(sku)', 'CHECK(price >= 0)', 'FK product_id RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'stock_tbd', mod: 'catalog', x: 996, y: 66, placeholder: true, tags: ['tbd', 'append'],
+    desc: 'Placeholder for stock schema (finalized after reviewing the merchant spreadsheet). Tracks SKU balance, Pix reservations and marketplace buffer.',
+    why: 'Decouples stock by SKU so Store and external marketplaces can share inventory with safety-buffer protection.',
+    cols: [
+      ['sku', 'varchar', 'UK', 'Unique SKU linking stock to variants and marketplace listings.'],
+      ['stock_quantity', 'int', '', 'Physical on-hand units for this SKU.'],
+      ['reserved_quantity', 'int', '', 'Units temporarily held by unpaid Pix orders.'],
+      ['safety_buffer', 'int', '', 'Threshold below which marketplace listings are zeroed to protect seller reputation.'],
+    ],
+    constraints: ['To be finalized after spreadsheet (+ append-only stock_movement)', 'Atomic conditional update via QueryDSL', 'History guarded by forbid_update_delete()'],
+    enums: ['Planned movements: SALE, RESERVE, RELEASE, RETURN, LOSS, ADJUSTMENT, EXTERNAL_SALE']
+  },
+  {
+    id: 'coupon', mod: 'marketing', x: 1330, y: 66, tags: ['envers', 'soft'],
+    desc: 'Promotional discount coupons (percentage, fixed amount, or free shipping) managed in admin.',
+    why: 'Enforces validity windows, minimum order totals, global usage caps, and per-CPF/CNPJ limits.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique coupon identifier.'],
+      ['code', 'varchar', 'UK', 'Coupon code entered by customers at checkout.'],
+      ['discount_type', 'varchar', '', 'PERCENTAGE, FIXED or FREE_SHIPPING.'],
+      ['discount_value', 'numeric(12,2)', '', 'Discount amount or percentage (0 for free shipping).'],
+      ['min_order_amount', 'numeric(12,2)', '', 'Optional minimum subtotal required to apply the coupon.'],
+      ['max_uses_total', 'int', '', 'Global maximum number of redemptions across the store.'],
+      ['max_uses_per_customer', 'int', '', 'Per-CPF/CNPJ usage cap (checked against orders.customer_document).'],
+      ['current_uses', 'int', '', 'Total redemptions consumed so far.'],
+      ['starts_at', 'timestamptz', '', 'Timestamp when the coupon becomes active.'],
+      ['ends_at', 'timestamptz', '', 'Expiration timestamp.'],
+      ['active', 'boolean', '', 'Soft-delete flag to disable a coupon immediately.'],
+    ],
+    constraints: ['UNIQUE(code)', 'CHECK(discount_value >= 0)', 'CHECK(current_uses >= 0)'],
+    enums: ['discount_type: PERCENTAGE, FIXED, FREE_SHIPPING']
+  },
+  {
+    id: 'banner', mod: 'marketing', x: 1632, y: 66, tags: ['envers', 'soft'],
+    desc: 'Scheduled promotional banners displayed on the storefront.',
+    why: 'Lets merchants run seasonal campaigns without requiring frontend code deploys (AUR-54).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique banner identifier.'],
+      ['title', 'varchar', '', 'Internal banner title and accessible alt text.'],
+      ['position', 'varchar', '', 'Target storefront slot (e.g. HERO, SECONDARY).'],
+      ['storage_key', 'varchar', '', 'Relative image path in local disk / R2 (no hardcoded domain).'],
+      ['target_url', 'varchar', '', 'Optional destination link on click.'],
+      ['starts_at', 'timestamptz', '', 'Scheduled display start time.'],
+      ['ends_at', 'timestamptz', '', 'Scheduled display end time.'],
+      ['active', 'boolean', '', 'Soft-delete flag; hides from storefront while keeping admin record.'],
+    ],
+    constraints: ['Public API returns only active banners within starts_at..ends_at'],
+    enums: []
+  },
+  {
+    id: 'blog_post', mod: 'content', x: 1938, y: 66, tags: ['envers', 'soft'],
+    desc: 'Store blog articles for organic SEO traffic with scheduled publishing.',
+    why: 'Powers storefront blog pages and feeds published URLs into sitemap.xml (AUR-58).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique post identifier.'],
+      ['slug', 'varchar', 'UK', 'Unique URL slug for the article.'],
+      ['title', 'varchar', '', 'Article headline.'],
+      ['content_html', 'text', '', 'Rich-text HTML body sanitized server-side.'],
+      ['cover_storage_key', 'varchar', '', 'Relative storage path for the cover image.'],
+      ['seo_title', 'varchar', '', 'Custom search engine title.'],
+      ['seo_description', 'varchar', '', 'Meta description for search engines and social cards.'],
+      ['status', 'varchar', '', 'DRAFT, SCHEDULED, PUBLISHED or ARCHIVED.'],
+      ['published_at', 'timestamptz', '', 'Publish timestamp; future dates stay hidden until reached.'],
+    ],
+    constraints: ['UNIQUE(slug)'],
+    enums: ['status: DRAFT, SCHEDULED, PUBLISHED, ARCHIVED']
+  },
+  {
+    id: 'redirect_301', mod: 'content', x: 1938, y: 374, tags: ['soft'],
+    desc: 'Permanent 301 redirect rules mapping legacy URLs to new storefront paths.',
+    why: 'Preserves Google search rankings when migrating a store from another platform (AUR-55).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique redirect identifier.'],
+      ['source_path', 'varchar', 'UK', 'Legacy path to intercept (e.g. /old-product).'],
+      ['target_path', 'varchar', '', 'Internal destination path (must start with / and never //).'],
+      ['hit_count', 'bigint', '', 'Counter incremented asynchronously by storefront middleware.'],
+      ['active', 'boolean', '', 'Soft-delete toggle for the rule.'],
+    ],
+    constraints: ['UNIQUE(source_path)', 'CHECK(hit_count >= 0)', 'target_path starts with / and never //'],
+    enums: []
+  },
+  {
+    id: 'customer', mod: 'customer', x: 48, y: 728, tags: ['soft'],
+    desc: 'Passwordless buyer profile supporting individuals (PF / CPF) and businesses (PJ / CNPJ).',
+    why: 'Centralizes fiscal identity, order ownership and LGPD consent while allowing anonymization without deleting orders.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique customer identifier (UUIDv7).'],
+      ['person_type', 'varchar', '', 'PF (individual) or PJ (business).'],
+      ['document', 'varchar(14)', 'UK', 'CPF or numeric/alphanumeric CNPJ (14 chars). Partial UNIQUE while not anonymized.'],
+      ['name', 'varchar', '', 'Full name or primary contact name.'],
+      ['company_name', 'varchar', '', 'Legal business name when person_type = PJ.'],
+      ['state_registration', 'varchar', '', 'Brazilian State Registration (IE) or ISENTO for PJ customers.'],
+      ['email', 'varchar', 'UK', 'Email for 6-digit login codes and order notifications. Partial UNIQUE while active.'],
+      ['phone', 'varchar', '', 'Contact phone / WhatsApp number.'],
+      ['marketing_opt_in', 'boolean', '', 'LGPD marketing email consent flag.'],
+      ['anonymized_at', 'timestamptz', '', 'Set upon LGPD erasure; scrubs PII while keeping orders intact.'],
+    ],
+    constraints: ['UNIQUE(document) WHERE anonymized_at IS NULL', 'UNIQUE(email) WHERE anonymized_at IS NULL', 'CHECK(anonymized_at IS NOT NULL OR (document IS NOT NULL AND email IS NOT NULL))'],
+    enums: ['person_type: PF (CPF), PJ (numeric or alphanumeric CNPJ)']
+  },
+  {
+    id: 'address', mod: 'customer', x: 48, y: 1054, tags: ['soft'],
+    desc: 'Saved shipping addresses for a customer.',
+    why: 'Supplies validated zip codes for checkout shipping quotes and speeds up repeat orders.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique address identifier.'],
+      ['customer_id', 'uuid', 'FK', 'Owning customer ID.'],
+      ['zip_code', 'varchar', '', 'Validated 8-digit Brazilian CEP used for shipping quotes.'],
+      ['street', 'varchar', '', 'Street name.'],
+      ['number', 'varchar', '', 'Building/house number.'],
+      ['complement', 'varchar', '', 'Optional apartment, suite or landmark.'],
+      ['neighborhood', 'varchar', '', 'Neighborhood / district.'],
+      ['city', 'varchar', '', 'City name.'],
+      ['state', 'char(2)', '', '2-letter Brazilian state code (UF).'],
+      ['active', 'boolean', '', 'Soft-delete flag.'],
+    ],
+    constraints: ['FK customer_id RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'cart', mod: 'cart', x: 350, y: 728, tags: [],
+    desc: 'Server-side shopping cart supporting both anonymous visitors and logged-in customers.',
+    why: 'Allows adding items before login via HttpOnly cookie and seamlessly merges carts upon identification.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique cart identifier.'],
+      ['customer_id', 'uuid', 'FK', 'Owning customer ID; NULL while browsing anonymously.'],
+      ['anonymous_token', 'varchar', 'UK', 'Random token stored in an HttpOnly cookie for anonymous sessions.'],
+      ['expires_at', 'timestamptz', '', 'Expiration timestamp for cleaning up abandoned carts.'],
+    ],
+    constraints: ['UNIQUE(anonymous_token)', 'FK customer_id RESTRICT (nullable)'],
+    enums: []
+  },
+  {
+    id: 'cart_item', mod: 'cart', x: 350, y: 890, tags: [],
+    desc: 'Line items inside a shopping cart.',
+    why: 'Enforces catalog FK integrity and prevents duplicate rows for the same SKU during cart merges.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique cart line identifier.'],
+      ['cart_id', 'uuid', 'FK', 'Parent cart ID.'],
+      ['variant_id', 'uuid', 'FK', 'Selected SKU variant ID.'],
+      ['quantity', 'int', '', 'Requested quantity (> 0).'],
+    ],
+    constraints: ['UNIQUE(cart_id, variant_id)', 'CHECK(quantity > 0)', 'FKs RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'customer_login_code', mod: 'customer', x: 350, y: 1054, tags: [],
+    desc: 'One-time 6-digit email verification codes for passwordless customer login.',
+    why: 'Removes customer password storage/recovery risks while enforcing 10-minute TTL, single use, and 5-attempt lockout (AUR-35).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique OTP request identifier.'],
+      ['customer_id', 'uuid', 'FK', 'Customer requesting login.'],
+      ['code_hash', 'varchar', '', 'Hashed 6-digit code (never stored in plaintext).'],
+      ['attempts', 'int', '', 'Failed validation counter; locks out at 5 attempts.'],
+      ['expires_at', 'timestamptz', '', 'Expiration timestamp (10 minutes after creation).'],
+      ['consumed_at', 'timestamptz', '', 'Timestamp when redeemed (prevents reuse).'],
+    ],
+    constraints: ['10 min TTL', 'Single use', 'Locks after 5 failed attempts'],
+    enums: []
+  },
+  {
+    id: 'order_item', mod: 'order', x: 692, y: 728, tags: ['immut'],
+    desc: 'Immutable purchase-time snapshots of each item inside an order.',
+    why: 'Guarantees that later catalog edits or price changes never alter historical orders.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique order line identifier.'],
+      ['order_id', 'uuid', 'FK', 'Parent order ID.'],
+      ['variant_id', 'uuid', 'FK', 'Original variant reference (FK RESTRICT blocks deleting sold variants).'],
+      ['product_name_snapshot', 'varchar', '', 'Frozen product title at purchase time.'],
+      ['sku_snapshot', 'varchar', '', 'Frozen SKU at purchase time.'],
+      ['unit_price', 'numeric(12,2)', '', 'Server-computed unit price at purchase time.'],
+      ['quantity', 'int', '', 'Purchased quantity (> 0).'],
+      ['line_total', 'numeric(12,2)', '', 'Line total (unit_price × quantity).'],
+    ],
+    constraints: ['CHECK(unit_price >= 0)', 'CHECK(quantity > 0)', 'FKs RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'order_status_history', mod: 'order', x: 692, y: 1020, tags: ['append'],
+    desc: 'Append-only timeline of every status change on an order.',
+    why: 'Preserves full auditability of who moved an order, when, and why (guarded by DB trigger).',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique timeline event ID.'],
+      ['order_id', 'uuid', 'FK', 'Order that transitioned.'],
+      ['previous_status', 'varchar', '', 'Prior status (NULL on creation).'],
+      ['new_status', 'varchar', '', 'New status applied.'],
+      ['actor', 'varchar', '', 'Who triggered the transition (customer, admin email, Mercado Pago, or system).'],
+      ['reason', 'varchar', '', 'Human-readable reason (e.g. "Expired unpaid", "Admin canceled").'],
+      ['occurred_at', 'timestamptz', '', 'Exact UTC timestamp of the transition.'],
+    ],
+    constraints: ['Trigger forbid_update_delete()', 'FK order_id RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'orders', mod: 'order', x: 990, y: 728, tags: ['immut'],
+    desc: 'Central immutable purchase record with server-calculated totals, customer/address snapshots, and duplicate-order protection.',
+    why: 'Never deleted and never trusts client-supplied totals. Indexed customer_document and customer_email speed up searches and enforce per-CPF coupon caps without an extra join table.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique order identifier (UUIDv7).'],
+      ['order_number', 'varchar', 'UK', 'Human-friendly order code (e.g. OC-2026-0001).'],
+      ['customer_id', 'uuid', 'FK', 'Owning customer ID.'],
+      ['coupon_id', 'uuid', 'FK', 'Optional applied coupon ID.'],
+      ['customer_document', 'varchar(14)', 'IDX', 'Frozen, indexed CPF/CNPJ at purchase time (used for per-document coupon caps without JOIN).'],
+      ['customer_email', 'varchar', 'IDX', 'Frozen, indexed email at purchase time for fast lookup.'],
+      ['idempotency_key', 'varchar', 'UK', 'Checkout deduplication key preventing duplicate orders on double-clicks.'],
+      ['tracking_token_hash', 'varchar', '', 'Hashed signed token emailed for passwordless order tracking.'],
+      ['status', 'varchar', '', 'Current order state in the lifecycle state machine.'],
+      ['subtotal', 'numeric(12,2)', '', 'Sum of line items before discounts and shipping.'],
+      ['coupon_discount', 'numeric(12,2)', '', 'Discount granted by coupon (0 if none).'],
+      ['payment_discount', 'numeric(12,2)', '', 'Payment-method discount line (e.g. Pix %, AUR-64).'],
+      ['shipping_cost', 'numeric(12,2)', '', 'Selected shipping cost.'],
+      ['total', 'numeric(12,2)', '', 'Final server-calculated amount due.'],
+      ['customer_snapshot', 'jsonb', '', 'Full frozen buyer details at purchase time.'],
+      ['shipping_address_snapshot', 'jsonb', '', 'Full frozen delivery address at purchase time.'],
+      ['expires_at', 'timestamptz', '', 'Payment expiration deadline (always later than payment.expires_at).'],
+    ],
+    constraints: ['UNIQUE(order_number)', 'UNIQUE(idempotency_key)', 'INDEX(coupon_id, customer_document)', 'CHECK(subtotal, total >= 0)', 'expires_at > payment.expires_at'],
+    enums: ['status: PENDING_PAYMENT, PAID, INVOICED (M2), READY_TO_SHIP, SHIPPED, DELIVERED, CANCELED, REFUNDED']
+  },
+  {
+    id: 'payment', mod: 'payment', x: 1300, y: 728, tags: ['immut'],
+    desc: 'Each Mercado Pago payment transaction (Pix or Credit Card) associated with an order.',
+    why: 'Supports payment retries, displays card installments without calling MP, and tracks partial/full refunds.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique internal payment ID.'],
+      ['order_id', 'uuid', 'FK', 'Target order ID.'],
+      ['provider', 'varchar', '', 'Gateway adapter (MERCADO_PAGO or FAKE in dev/CI).'],
+      ['provider_payment_id', 'varchar', 'UK', 'External transaction ID from Mercado Pago.'],
+      ['method', 'varchar', '', 'PIX or CREDIT_CARD.'],
+      ['installments', 'smallint', '', 'Card installment count (1 for Pix/single payment). Display-only; MP handles billing.'],
+      ['status', 'varchar', '', 'PENDING, APPROVED, REJECTED, CANCELED, REFUNDED or CHARGEBACK.'],
+      ['amount', 'numeric(12,2)', '', 'Server-computed charge amount.'],
+      ['refunded_amount', 'numeric(12,2)', '', 'Cumulative refunded amount (supports partial and full refunds).'],
+      ['expires_at', 'timestamptz', '', 'Pix QR expiration (always earlier than orders.expires_at).'],
+    ],
+    constraints: ['UNIQUE(provider_payment_id)', 'CHECK(amount >= 0)', 'CHECK(refunded_amount >= 0 AND refunded_amount <= amount)', 'CHECK(installments >= 1)'],
+    enums: ['method: PIX, CREDIT_CARD', 'status: PENDING, APPROVED, REJECTED, CANCELED, REFUNDED, CHARGEBACK']
+  },
+  {
+    id: 'payment_status_history', mod: 'payment', x: 1628, y: 728, tags: ['append'],
+    desc: 'Append-only log of payment status transitions.',
+    why: 'Records whether each change came from webhook, API polling, or admin action without losing prior states.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique history row ID.'],
+      ['payment_id', 'uuid', 'FK', 'Target payment ID.'],
+      ['previous_status', 'varchar', '', 'Prior payment status (NULL on creation).'],
+      ['new_status', 'varchar', '', 'New payment status.'],
+      ['source', 'varchar', '', 'Origin: WEBHOOK, POLLING or ADMIN.'],
+      ['occurred_at', 'timestamptz', '', 'Exact UTC timestamp.'],
+    ],
+    constraints: ['Trigger forbid_update_delete()', 'FK payment_id RESTRICT'],
+    enums: ['source: WEBHOOK, POLLING, ADMIN']
+  },
+  {
+    id: 'payment_method_config', mod: 'payment', x: 1938, y: 728, tags: ['envers'],
+    desc: 'Configurable discount per payment method (e.g. Pix %), off by default and editable by OWNER/ADMIN.',
+    why: 'Required by AUR-64 so merchants can toggle payment-method discounts without code deploys, with full Envers audit.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique configuration row ID.'],
+      ['method', 'varchar', 'UK', 'Payment method (PIX or CREDIT_CARD).'],
+      ['discount_percent', 'numeric(5,2)', '', 'Percentage discount (0.00–100.00).'],
+      ['enabled', 'boolean', '', 'Feature toggle (false by default).'],
+    ],
+    constraints: ['UNIQUE(method)', 'CHECK(discount_percent >= 0 AND discount_percent <= 100)'],
+    enums: ['method: PIX, CREDIT_CARD']
+  },
+  {
+    id: 'shipment', mod: 'shipping', x: 1300, y: 1054, tags: ['immut'],
+    desc: 'Order fulfillment record holding destination zip code, carrier, service, quoted price and tracking code.',
+    why: 'Decouples shipping from orders JSONB snapshots and prepares for automated Melhor Envio labels in Milestone 2.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique shipment identifier.'],
+      ['order_id', 'uuid', 'FK', 'Order being fulfilled.'],
+      ['destination_zip_code', 'varchar', '', 'Frozen destination CEP copied at checkout.'],
+      ['carrier', 'varchar', '', 'Carrier name (e.g. Correios, Jadlog).'],
+      ['service_name', 'varchar', '', 'Selected shipping service (e.g. SEDEX, PAC).'],
+      ['tracking_code', 'varchar', '', 'Tracking number entered manually in MVP (or via API in M2).'],
+      ['status', 'varchar', '', 'PENDING, READY_TO_SHIP, SHIPPED or DELIVERED.'],
+      ['quoted_price', 'numeric(12,2)', '', 'Quoted shipping fee at checkout.'],
+      ['estimated_days', 'int', '', 'Estimated business days shown to the customer.'],
+    ],
+    constraints: ['destination_zip_code NOT NULL', 'CHECK(quoted_price >= 0)', 'FK order_id RESTRICT'],
+    enums: ['status: PENDING, READY_TO_SHIP, SHIPPED, DELIVERED']
+  },
+  {
+    id: 'shipment_event', mod: 'shipping', x: 1628, y: 1054, tags: ['append'],
+    desc: 'Append-only timeline of dispatch, transit, and delivery updates.',
+    why: 'Displays complete shipment tracking history on order pages and in admin without overwriting past milestones.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique tracking event ID.'],
+      ['shipment_id', 'uuid', 'FK', 'Parent shipment ID.'],
+      ['status', 'varchar', '', 'Status recorded at this milestone.'],
+      ['description', 'varchar', '', 'Human-readable tracking update.'],
+      ['actor', 'varchar', '', 'Admin email (MVP) or carrier webhook (M2).'],
+      ['occurred_at', 'timestamptz', '', 'Exact UTC timestamp.'],
+    ],
+    constraints: ['Trigger forbid_update_delete()', 'FK shipment_id RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'audit_revision', mod: 'shared', x: 48, y: 1434, tags: ['immut'],
+    desc: 'Hibernate Envers revision header created on every committed edit to audited master data.',
+    why: 'Powers the generic "Change history" component across all admin CRUD screens (AUR-30).',
+    cols: [
+      ['id', 'bigint', 'PK', 'Sequential revision number referenced by all *_aud tables.'],
+      ['revision_timestamp', 'bigint', '', 'Epoch millisecond timestamp required by Envers.'],
+      ['changed_by', 'varchar(100)', '', 'Actor responsible for the edit (admin email or "system").'],
+    ],
+    constraints: ['GENERATED ALWAYS AS IDENTITY', 'changed_by via CurrentActorProvider'],
+    enums: []
+  },
+  {
+    id: 'event_publication', mod: 'shared', x: 350, y: 1434, tags: [],
+    desc: 'PostgreSQL-backed transactional outbox for Spring Modulith domain events (replaces RabbitMQ/Kafka).',
+    why: 'Persists events inside the business transaction; failed listeners are retried automatically every minute so no email or reaction is lost.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique event publication ID.'],
+      ['publication_date', 'timestamptz', '', 'When the event was recorded in the transaction.'],
+      ['listener_id', 'varchar', '', 'Target module listener method identifier.'],
+      ['event_type', 'varchar', '', 'Fully qualified event class name.'],
+      ['serialized_event', 'text', '', 'JSON payload passed to the asynchronous listener.'],
+      ['completion_date', 'timestamptz', '', 'When the listener completed (NULL while pending or failed).'],
+      ['status', 'varchar', '', 'PUBLISHED, PROCESSING, COMPLETED, FAILED or RESUBMITTED.'],
+    ],
+    constraints: ['Exact v2 schema from spring-modulith-events-jdbc 2.2.0', 'Scheduled resubmission every 60s'],
+    enums: ['status: PUBLISHED, PROCESSING, COMPLETED, FAILED, RESUBMITTED']
+  },
+  {
+    id: 'webhook_receipt', mod: 'shared', x: 668, y: 1434, tags: ['immut'],
+    desc: 'Shared idempotency ledger recording every external webhook already processed.',
+    why: 'External providers retry webhooks on timeouts; inserting here first prevents duplicate stock deductions or duplicate emails.',
+    cols: [
+      ['provider', 'varchar', 'PK', 'Provider namespace (MERCADO_PAGO, RESEND, MERCADO_LIVRE, SHOPEE, MAGALU).'],
+      ['dedup_key', 'varchar', 'PK', 'Deterministic event key built by each provider controller.'],
+      ['received_at', 'timestamptz', '', 'First-seen timestamp.'],
+    ],
+    constraints: ['Composite PK (provider, dedup_key)', 'PK conflict => 200 OK no-op'],
+    enums: ['provider: MERCADO_PAGO, RESEND, MELHOR_ENVIO, MERCADO_LIVRE, SHOPEE, MAGALU']
+  },
+  {
+    id: 'integration_credential', mod: 'shared', x: 668, y: 1602, tags: [],
+    desc: 'Encrypted OAuth tokens for connected external services (Melhor Envio now; marketplaces in Milestone 2).',
+    why: 'Security requirement (AUR-53 / §10): refreshable tokens must never be stored in plaintext.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique credential ID.'],
+      ['provider', 'varchar', 'UK', 'Connected integration (MELHOR_ENVIO, MERCADO_LIVRE, SHOPEE, MAGALU).'],
+      ['access_token_enc', 'text', '', 'AES-256-GCM encrypted OAuth access token.'],
+      ['refresh_token_enc', 'text', '', 'AES-256-GCM encrypted OAuth refresh token.'],
+      ['expires_at', 'timestamptz', '', 'Access token expiration timestamp for automatic refresh.'],
+      ['last_synced_at', 'timestamptz', '', 'Watermark for 5–15 min reconciliation jobs catching missed webhooks.'],
+    ],
+    constraints: ['UNIQUE(provider)', 'Tokens encrypted via SecretCipher (AES-256-GCM)'],
+    enums: ['provider: MELHOR_ENVIO, MERCADO_LIVRE, SHOPEE, MAGALU']
+  },
+  {
+    id: 'email_log', mod: 'notification', x: 996, y: 1434, tags: ['immut'],
+    desc: 'Immutable record of every transactional email sent by the store.',
+    why: 'Backs the admin "Sent emails" screen (AUR-31), tracks Resend delivery/bounce webhooks, and supports manual resends.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique email log identifier.'],
+      ['recipient', 'varchar', '', 'Recipient email address.'],
+      ['subject', 'varchar', '', 'Email subject line.'],
+      ['template', 'varchar', '', 'Template name (e.g. ORDER_PAID, LOGIN_CODE).'],
+      ['status', 'varchar', '', 'QUEUED, SENT, DELIVERED, BOUNCED, COMPLAINED or FAILED.'],
+      ['provider_id', 'varchar', '', 'External message ID returned by Resend for webhook correlation.'],
+      ['idempotency_key', 'varchar', 'UK', 'Guarantees exactly one email per domain event even on retries.'],
+      ['error_message', 'text', '', 'Failure or bounce details when delivery fails.'],
+    ],
+    constraints: ['UNIQUE(idempotency_key)', 'Manual resend inserts a new row while preserving the original'],
+    enums: ['status: QUEUED, SENT, DELIVERED, BOUNCED, COMPLAINED, FAILED']
+  },
+  {
+    id: 'admin_user', mod: 'identity', x: 1330, y: 1434, tags: ['soft'],
+    desc: 'Staff accounts for the admin panel (OWNER, ADMIN, OPERATOR) with strong passwords and mandatory 2FA.',
+    why: 'Separate from customer due to Argon2id passwords, RBAC roles, mandatory TOTP 2FA, and last-OWNER protection.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique admin user ID.'],
+      ['email', 'varchar', 'UK', 'Admin login email.'],
+      ['password_hash', 'varchar', '', 'Argon2id password hash.'],
+      ['role', 'varchar', '', 'RBAC role: OWNER, ADMIN or OPERATOR.'],
+      ['totp_secret_enc', 'varchar', '', 'AES-256-GCM encrypted TOTP authenticator secret.'],
+      ['recovery_codes', 'jsonb', '', 'JSON array of ~8 hashed single-use 2FA recovery codes ({hash, used_at}).'],
+      ['failed_attempts', 'int', '', 'Consecutive failed login count for account lockout.'],
+      ['locked_until', 'timestamptz', '', 'Account lock expiration after 5 failures (1m doubling up to 1h).'],
+      ['active', 'boolean', '', 'Soft-delete flag preserving historical audit trails.'],
+    ],
+    constraints: ['UNIQUE(email)', 'Last active OWNER cannot be deactivated', 'totp_secret_enc encrypted via SecretCipher'],
+    enums: ['role: OWNER, ADMIN, OPERATOR']
+  },
+  {
+    id: 'audit_log', mod: 'identity', x: 1632, y: 1434, tags: ['append'],
+    desc: 'Append-only log of every write operation performed under /api/admin/**.',
+    why: 'Powers the admin audit screen (AUR-30) showing actor, action, timestamp, and before/after state.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique audit event ID.'],
+      ['admin_user_id', 'uuid', 'FK', 'Admin user who performed the action.'],
+      ['action', 'varchar', '', 'Operation name (e.g. UPDATE_PRODUCT, CANCEL_ORDER).'],
+      ['entity_type', 'varchar', '', 'Target entity type (e.g. Product, Order, Coupon).'],
+      ['entity_id', 'uuid', '', 'Target entity ID.'],
+      ['before_state', 'jsonb', '', 'Serialized state prior to change (NULL on create).'],
+      ['after_state', 'jsonb', '', 'Serialized state after change.'],
+      ['occurred_at', 'timestamptz', '', 'Exact UTC timestamp.'],
+    ],
+    constraints: ['Trigger forbid_update_delete()', 'FK admin_user_id RESTRICT'],
+    enums: []
+  },
+  {
+    id: 'login_lockout', mod: 'identity', x: 1938, y: 1434, tags: [],
+    desc: 'Tracks progressive IP lockouts for admin login and email/IP rate limits for customer OTP requests.',
+    why: 'Without Redis in MVP, persists brute-force and OTP-spam protection across restarts (AUR-19 / AUR-35). Easily swappable to Redis later behind an interface.',
+    cols: [
+      ['id', 'uuid', 'PK', 'Unique lockout record ID.'],
+      ['scope_type', 'varchar', 'UK', 'Bucket type: ADMIN_IP, OTP_IP or OTP_EMAIL.'],
+      ['scope_key', 'varchar', 'UK', 'Target value (trusted client IP or email address).'],
+      ['failed_attempts', 'int', '', 'Accumulated failures/requests in the active window.'],
+      ['locked_until', 'timestamptz', '', 'Lockout expiration timestamp.'],
+      ['window_started_at', 'timestamptz', '', 'Start of the counting window for automatic reset.'],
+    ],
+    constraints: ['UNIQUE(scope_type, scope_key)', 'CHECK(failed_attempts >= 0)'],
+    enums: ['scope_type: ADMIN_IP, OTP_IP, OTP_EMAIL']
+  },
+  {
+    id: 'spring_session', mod: 'identity', x: 1632, y: 1716, tags: [],
+    desc: 'Server-side authenticated sessions for admins and customers (official Spring Session JDBC tables).',
+    why: 'Chosen over JWT (§10) so logout and account lockouts take effect immediately and tokens are never readable by JS.',
+    cols: [
+      ['primary_id', 'char(36)', 'PK', 'Internal Spring Session primary key.'],
+      ['session_id', 'char(36)', 'UK', 'Opaque session identifier stored in the HttpOnly cookie.'],
+      ['expiry_time', 'bigint', '', 'Session expiration epoch timestamp (ms).'],
+      ['principal_name', 'varchar', '', 'Authenticated principal identifier for session revocation.'],
+    ],
+    constraints: ['Official Spring Session JDBC PostgreSQL schema (+ SPRING_SESSION_ATTRIBUTES)'],
+    enums: []
+  },
+];
+
+const EDGES = [
+  { from: 'category', to: 'category', label: 'parent_id' },
+  { from: 'product', to: 'category', label: 'main_category_id' },
+  { from: 'product_category', to: 'product', label: 'product_id' },
+  { from: 'product_category', to: 'category', label: 'category_id' },
+  { from: 'product_image', to: 'product', label: 'product_id' },
+  { from: 'product_variant', to: 'product', label: 'product_id' },
+  { from: 'stock_tbd', to: 'product_variant', label: 'sku (TBD)' },
+  { from: 'address', to: 'customer', label: 'customer_id' },
+  { from: 'customer_login_code', to: 'customer', label: 'customer_id' },
+  { from: 'cart', to: 'customer', label: 'customer_id' },
+  { from: 'cart_item', to: 'cart', label: 'cart_id' },
+  { from: 'cart_item', to: 'product_variant', label: 'variant_id' },
+  { from: 'orders', to: 'customer', label: 'customer_id' },
+  { from: 'orders', to: 'coupon', label: 'coupon_id' },
+  { from: 'order_item', to: 'orders', label: 'order_id' },
+  { from: 'order_item', to: 'product_variant', label: 'variant_id' },
+  { from: 'order_status_history', to: 'orders', label: 'order_id' },
+  { from: 'payment', to: 'orders', label: 'order_id' },
+  { from: 'payment_status_history', to: 'payment', label: 'payment_id' },
+  { from: 'shipment', to: 'orders', label: 'order_id' },
+  { from: 'shipment_event', to: 'shipment', label: 'shipment_id' },
+  { from: 'audit_log', to: 'admin_user', label: 'admin_user_id' },
+];
+
+const TAG_META = {
+  envers: ['Envers _aud', 'et-envers'],
+  append: ['append-only', 'et-append'],
+  soft: ['soft delete', 'et-soft'],
+  immut: ['immutable', 'et-immut'],
+  tbd: ['awaits spreadsheet', 'et-tbd'],
+};
+
+const tableMap = Object.fromEntries(TABLES.map(t => [t.id, t]));
+const world = document.getElementById('er-world');
+const svg = document.getElementById('er-svg');
+const viewport = document.getElementById('er-viewport');
+const inspector = document.getElementById('er-inspector');
+
+const ZONES = {
+  all: { mods: null, box: { x: 24, y: 24, w: 2220, h: 1864 } },
+  catalog: { mods: ['catalog'], box: { x: 24, y: 24, w: 1256, h: 638 } },
+  customer: { mods: ['customer', 'cart'], box: { x: 24, y: 686, w: 620, h: 680 } },
+  commerce: { mods: ['order', 'payment', 'shipping'], box: { x: 668, y: 686, w: 1570, h: 680 } },
+  content: { mods: ['marketing', 'content'], box: { x: 1304, y: 24, w: 934, h: 638 } },
+  infra: { mods: ['shared', 'notification', 'identity'], box: { x: 24, y: 1390, w: 2214, h: 492 } },
+};
+
+let selectedId = null, erZone = 'all', scale = 0.56, panX = 20, panY = 14;
+
+function displayName(t) { return t.id === 'stock_tbd' ? 'stock (placeholder)' : t.id; }
+function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function renderErTables() {
+  for (const t of TABLES) {
+    const el = document.createElement('div');
+    el.className = 'ent-card' + (t.placeholder ? ' placeholder' : '');
+    el.dataset.id = t.id;
+    el.style.left = t.x + 'px';
+    el.style.top = t.y + 'px';
+    const meta = t.tags.length ? `<div class="ent-meta">${t.tags.map(tg => `<span class="ent-tag ${TAG_META[tg][1]}">${TAG_META[tg][0]}</span>`).join('')}</div>` : '';
+    const cols = t.cols.map(([n, ty, k]) => {
+      const kb = k ? k.split(',').map(x => `<span class="key-b kb-${x.toLowerCase()}">${x}</span>`).join('') : '';
+      return `<li><span class="ec-l">${kb}${esc(n)}</span><span class="ec-t">${esc(ty)}</span></li>`;
+    }).join('');
+    el.innerHTML = `<div class="ent-head"><span class="ent-name">${displayName(t)}</span><span class="ent-mod">${t.mod}</span></div>${meta}<ul class="ent-cols">${cols}</ul>`;
+    el.addEventListener('click', (e) => { e.stopPropagation(); selectTable(selectedId === t.id ? null : t.id); });
+    world.appendChild(el);
+    t._el = el;
+  }
+}
+
+function getBox(id) { const t = tableMap[id]; return { x: t.x, y: t.y, w: t._el.offsetWidth, h: t._el.offsetHeight }; }
+
+function renderEdges() {
+  svg.innerHTML = `
+    <defs>
+      <marker id="ar-std" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8"/></marker>
+      <marker id="ar-cross" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker>
+      <marker id="ar-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8"/></marker>
+    </defs>
+  `;
+  for (const e of EDGES) {
+    const a = getBox(e.from), b = getBox(e.to);
+    const cross = tableMap[e.from].mod !== tableMap[e.to].mod;
+    let d;
+    if (e.from === e.to) {
+      const sx = a.x + a.w - 92, sy = a.y, ex = a.x + a.w - 28, ey = a.y;
+      d = `M ${sx} ${sy} C ${sx} ${sy - 30}, ${ex} ${ey - 30}, ${ex} ${ey - 2}`;
+    } else {
+      const acx = a.x + a.w / 2, acy = a.y + a.h / 2, bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+      const dx = bcx - acx, dy = bcy - acy;
+      let x1, y1, x2, y2, cx1, cy1, cx2, cy2;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0) { x1 = a.x + a.w; x2 = b.x; } else { x1 = a.x; x2 = b.x + b.w; }
+        y1 = acy; y2 = bcy;
+        const off = Math.min(95, Math.abs(x2 - x1) * 0.42 + 24);
+        cx1 = x1 + (dx > 0 ? off : -off); cy1 = y1; cx2 = x2 + (dx > 0 ? -off : off); cy2 = y2;
+      } else {
+        if (dy > 0) { y1 = a.y + a.h; y2 = b.y; } else { y1 = a.y; y2 = b.y + b.h; }
+        x1 = acx; x2 = bcx;
+        const off = Math.min(80, Math.abs(y2 - y1) * 0.42 + 20);
+        cx1 = x1; cy1 = y1 + (dy > 0 ? off : -off); cx2 = x2; cy2 = y2 + (dy > 0 ? -off : off);
+      }
+      d = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+    }
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.dataset.cross = cross ? '1' : '0';
+    if (cross || e.from === 'stock_tbd') p.setAttribute('stroke-dasharray', '5,4');
+    svg.appendChild(p);
+    e._path = p;
+  }
+}
+
+function updateErState() {
+  const rel = new Set();
+  if (selectedId) {
+    rel.add(selectedId);
+    for (const e of EDGES) { if (e.from === selectedId) rel.add(e.to); if (e.to === selectedId) rel.add(e.from); }
+  }
+  const allowedMods = ZONES[erZone].mods;
+  for (const t of TABLES) {
+    const el = t._el;
+    el.classList.remove('selected', 'related', 'dimmed');
+    const modOk = !allowedMods || allowedMods.includes(t.mod);
+    if (selectedId) {
+      if (t.id === selectedId) el.classList.add('selected');
+      else if (rel.has(t.id)) el.classList.add('related');
+      else el.classList.add('dimmed');
+    } else if (!modOk) el.classList.add('dimmed');
+  }
+  for (const e of EDGES) {
+    const p = e._path, cross = p.dataset.cross === '1';
+    if (selectedId) {
+      const hit = e.from === selectedId || e.to === selectedId;
+      p.setAttribute('stroke', hit ? (cross ? '#B45309' : '#1D4ED8') : 'rgba(17,19,24,0.06)');
+      p.setAttribute('stroke-width', hit ? '2.2' : '1');
+      p.setAttribute('marker-end', hit ? (cross ? 'url(#ar-cross)' : 'url(#ar-hi)') : '');
+    } else {
+      const hit = !allowedMods || allowedMods.includes(tableMap[e.from].mod) || allowedMods.includes(tableMap[e.to].mod);
+      p.setAttribute('stroke', hit ? (cross ? 'rgba(180,83,9,0.52)' : 'rgba(100,116,139,0.45)') : 'rgba(17,19,24,0.05)');
+      p.setAttribute('stroke-width', hit ? '1.5' : '1');
+      p.setAttribute('marker-end', hit ? (cross ? 'url(#ar-cross)' : 'url(#ar-std)') : '');
+    }
+  }
+}
+
+function buildDdl(t) {
+  const maxLen = Math.max(...t.cols.map(([n]) => n.length), 14);
+  const lines = t.cols.map(([n, ty, k], idx) => `  ${n.padEnd(maxLen + 2)}${ty}${idx < t.cols.length - 1 ? ',' : ''}${k ? ' -- ' + k : ''}`);
+  return `CREATE TABLE ${t.id} (\n${lines.join('\n')}\n);`;
+}
+
+function selectTable(id) {
+  selectedId = id;
+  if (!id) { inspector.classList.remove('open'); updateErState(); return; }
+  inspector.classList.add('open');
+  updateErState();
+  const t = tableMap[id], out = EDGES.filter(e => e.from === id), inc = EDGES.filter(e => e.to === id);
+  const tags = t.tags.map(tg => `<span class="ent-tag ${TAG_META[tg][1]}">${TAG_META[tg][0]}</span>`).join('');
+  const colRows = t.cols.map(([n, ty, k, exp]) => {
+    const kb = k ? k.split(',').map(x => `<span class="key-b kb-${x.toLowerCase()}">${x}</span>`).join(' ') + ' ' : '';
+    return `<tr><td class="ict-name">${kb}${esc(n)}<span class="ict-type">${esc(ty)}</span></td><td class="ict-desc">${esc(exp)}</td></tr>`;
+  }).join('');
+
+  inspector.innerHTML = `
+    <div class="insp-top">
+      <div><div class="insp-title">${displayName(t)}</div><div class="insp-sub"><span>module <code>${t.mod}</code></span> ${tags}</div></div>
+      <button class="insp-close" onclick="selectTable(null)" aria-label="Close inspector">&times;</button>
+    </div>
+    <p class="insp-desc"><strong>Purpose:</strong> ${esc(t.desc)}</p>
+    ${t.why ? `<div class="insp-why"><strong>Why it exists:</strong> ${esc(t.why)}</div>` : ''}
+    <div class="insp-sec"><h4>Columns (${t.cols.length})</h4><table class="insp-col-table"><tbody>${colRows}</tbody></table></div>
+    <div class="insp-sec"><h4>DDL skeleton</h4><pre class="ddl-pre">${esc(buildDdl(t))}</pre></div>
+    <div class="insp-sec"><h4>Constraints &amp; Integrity</h4><ul class="insp-list">${t.constraints.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
+    ${t.enums.length ? `<div class="insp-sec"><h4>Enums &amp; Meanings</h4><ul class="insp-list">${t.enums.map(x => `<li><code>${esc(x)}</code></li>`).join('')}</ul></div>` : ''}
+    <div class="insp-sec"><h4>Outgoing FKs (${out.length})</h4><div class="insp-list">${out.length ? out.map(e => {
+      const cross = tableMap[e.to].mod !== t.mod;
+      return `<button class="rel-btn" onclick="selectTable('${e.to}')"><span>${e.label} → <strong>${e.to}</strong></span><span class="pill ${cross ? 'pill-warn' : 'pill-neutral'}">${cross ? 'cross-mod' : 'internal'}</span></button>`;
+    }).join('') : '<span style="font-size:12.5px;color:var(--ink-3)">None</span>'}</div></div>
+    <div class="insp-sec"><h4>Referenced by (${inc.length})</h4><div class="insp-list">${inc.length ? inc.map(e => {
+      const cross = tableMap[e.from].mod !== t.mod;
+      return `<button class="rel-btn" onclick="selectTable('${e.from}')"><span><strong>${e.from}</strong>.${e.label}</span><span class="pill ${cross ? 'pill-warn' : 'pill-neutral'}">${cross ? 'cross-mod' : 'internal'}</span></button>`;
+    }).join('') : '<span style="font-size:12.5px;color:var(--ink-3)">None</span>'}</div></div>
+  `;
+}
+
+function applyTransform() { world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`; }
+function fitBox(box) {
+  const vw = viewport.clientWidth || 1140, vh = viewport.clientHeight || 720;
+  scale = Math.max(0.42, Math.min((vw - 44) / box.w, (vh - 68) / box.h, 1.0));
+  panX = (vw - box.w * scale) / 2 - box.x * scale;
+  panY = Math.max(14, (vh - 40 - box.h * scale) / 2) - box.y * scale;
+  applyTransform();
+}
+function fitView() { fitBox(ZONES[erZone].box); }
+
+let dragging = false, sx = 0, sy = 0;
+viewport.addEventListener('mousedown', (e) => { if (e.target.closest('.ent-card')) return; dragging = true; sx = e.clientX - panX; sy = e.clientY - panY; viewport.classList.add('dragging'); });
+window.addEventListener('mousemove', (e) => { if (!dragging) return; panX = e.clientX - sx; panY = e.clientY - sy; applyTransform(); });
+window.addEventListener('mouseup', () => { dragging = false; viewport.classList.remove('dragging'); });
+viewport.addEventListener('click', (e) => { if (!e.target.closest('.ent-card')) selectTable(null); });
+viewport.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = viewport.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const next = Math.min(1.45, Math.max(0.3, scale * (e.deltaY < 0 ? 1.1 : 0.91)));
+  panX = mx - (mx - panX) * (next / scale); panY = my - (my - panY) * (next / scale); scale = next; applyTransform();
+}, { passive: false });
+
+document.getElementById('btn-zin').onclick = () => { scale = Math.min(1.45, scale * 1.16); applyTransform(); };
+document.getElementById('btn-zout').onclick = () => { scale = Math.max(0.3, scale / 1.16); applyTransform(); };
+document.getElementById('btn-zfit').onclick = fitView;
+document.getElementById('er-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('.filter-btn'); if (!b) return;
+  document.querySelectorAll('#er-filters .filter-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); erZone = b.dataset.zone; selectedId = null; inspector.classList.remove('open'); updateErState();
+  requestAnimationFrame(() => fitBox(ZONES[erZone].box));
+});
+
+let catMod = 'all', catQuery = '';
+function renderCatalog() {
+  const q = catQuery.trim().toLowerCase();
+  const list = TABLES.filter(t => {
+    if (catMod !== 'all' && t.mod !== catMod) return false;
+    if (!q) return true;
+    return [t.id, t.mod, t.desc, t.why || '', ...t.cols.flat(), ...t.constraints, ...t.enums].join(' ').toLowerCase().includes(q);
+  });
+  const wrap = document.getElementById('cat-list');
+  if (!list.length) { wrap.innerHTML = `<div class="sheet-card"><p>No tables matched "<code>${esc(catQuery)}</code>".</p></div>`; return; }
+  wrap.innerHTML = list.map(t => {
+    const tags = t.tags.map(tg => `<span class="ent-tag ${TAG_META[tg][1]}">${TAG_META[tg][0]}</span>`).join('');
+    const colRows = t.cols.map(([n, ty, k, exp]) => {
+      const kb = k ? k.split(',').map(x => `<span class="key-b kb-${x.toLowerCase()}">${x}</span>`).join(' ') + ' ' : '';
+      return `<tr><td class="cc-col">${kb}${esc(n)}</td><td class="cc-type">${esc(ty)}</td><td>${esc(exp)}</td></tr>`;
+    }).join('');
+    return `
+      <div class="cat-item">
+        <div class="cat-head"><div class="cat-head-left"><span class="cat-name">${displayName(t)}</span><span class="pill pill-neutral">${t.mod}</span>${tags}</div><button class="ctrl-btn" onclick="openInEr('${t.id}')">View in ER</button></div>
+        <div class="cat-body">
+          <div class="cat-summary"><div class="cat-box"><strong>Purpose</strong>${esc(t.desc)}</div><div class="cat-box"><strong>Why it exists</strong>${esc(t.why)}</div></div>
+          <table class="cat-col-table"><thead><tr><th style="width:26%">Column</th><th style="width:16%">Type</th><th>Description</th></tr></thead><tbody>${colRows}</tbody></table>
+          <div class="cat-footer"><span><strong>Constraints:</strong> ${t.constraints.map(esc).join(' · ')}</span>${t.enums.length ? `<span><strong>Enums:</strong> ${t.enums.map(esc).join(' · ')}</span>` : ''}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.openInEr = (id) => {
+  switchView('er');
+  requestAnimationFrame(() => {
+    selectTable(id);
+    const t = tableMap[id], vw = viewport.clientWidth || 900, vh = viewport.clientHeight || 600;
+    scale = 0.88; panX = vw / 2 - (t.x + 122) * scale; panY = vh / 2 - (t.y + 90) * scale; applyTransform();
+  });
+};
+
+document.getElementById('cat-search').addEventListener('input', (e) => { catQuery = e.target.value; renderCatalog(); });
+document.getElementById('cat-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('.filter-btn'); if (!b) return;
+  document.querySelectorAll('#cat-filters .filter-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); catMod = b.dataset.mod; renderCatalog();
+});
+
+function switchView(name) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  if (name === 'er') requestAnimationFrame(() => { renderEdges(); updateErState(); });
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+renderErTables();
+renderCatalog();
+const initHash = location.hash.replace('#', '');
+if (initHash && document.getElementById('view-' + initHash)) switchView(initHash);
+requestAnimationFrame(() => { renderEdges(); fitView(); updateErState(); });
+</script>
+</body>
+</html>
