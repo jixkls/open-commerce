@@ -216,7 +216,7 @@ stateDiagram-v2
 | `low_stock_threshold` | `int` | — | Optional threshold (nullable): when `(stock_quantity - reserved_quantity) <= low_stock_threshold`, alerts the merchant to restock. |
 
 - **Database constraints:** `UNIQUE(variant_id)` · `FK variant_id -> product_variant(id) ON DELETE RESTRICT` · `CHECK(stock_quantity >= 0)` (spec §7.2.1) · `CHECK(reserved_quantity >= 0)` · `CHECK(reserved_quantity <= stock_quantity)` · `CHECK(low_stock_threshold IS NULL OR low_stock_threshold >= 0)`
-- **Application rules:** Atomic conditional update via QueryDSL (`SET reserved_quantity = reserved_quantity + :q WHERE (stock_quantity - reserved_quantity) >= :q`) + optimistic locking (`@Version`); balance must always equal the sum of `stock_movement` rows; triggers a low-stock alert to the merchant when available units reach `low_stock_threshold`.
+- **Application rules:** Atomic conditional update via QueryDSL (`SET reserved_quantity = reserved_quantity + :q WHERE (stock_quantity - reserved_quantity) >= :q`) + optimistic locking (`@Version`); `stock_quantity` always equals the sum of `quantity_delta` over physical movements (`SALE`, `RETURN`, `LOSS`, `ADJUSTMENT`, `EXTERNAL_SALE`) and `reserved_quantity` the sum over reservation movements (`RESERVE`, `RELEASE`); triggers a low-stock alert to the merchant when available units reach `low_stock_threshold`.
 
 #### `stock_movement` (`catalog`) — append-only
 
@@ -228,8 +228,8 @@ stateDiagram-v2
 | `id` | `uuid` | `PK` | Unique movement identifier (UUIDv7). |
 | `stock_id` | `uuid` | `FK` | Target stock record. |
 | `type` | `varchar` | — | Movement type (`NOT NULL`). |
-| `quantity_delta` | `int` | — | Signed quantity change (positive for inflows/releases, negative for outflows/reservations; `NOT NULL`). |
-| `balance_after` | `int` | — | Physical balance immediately after this movement (`NOT NULL`). |
+| `quantity_delta` | `int` | — | Change applied to the balance the type affects: `stock_quantity` for physical movements (positive for inflows, negative for outflows); `reserved_quantity` for `RESERVE` (positive) and `RELEASE` (negative) (`NOT NULL`). |
+| `balance_after` | `int` | — | Physical balance (`stock_quantity`) immediately after this movement; for `RESERVE` and `RELEASE` it repeats the unchanged physical balance (`NOT NULL`). |
 | `reference_type` | `varchar` | — | Optional origin entity type (e.g. ORDER, RETURN, MANUAL). |
 | `reference_id` | `uuid` | — | Optional origin entity ID (e.g. `order.id`). |
 | `admin_user_id` | `uuid` | `FK` | Admin user responsible for manual adjustments/losses (nullable for automated movements). |
@@ -240,9 +240,9 @@ stateDiagram-v2
 - **Database constraints:** `FK stock_id -> stock(id) ON DELETE RESTRICT` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(quantity_delta <> 0)` · `CHECK(balance_after >= 0)` · `CHECK(type NOT IN ('ADJUSTMENT', 'LOSS') OR (reason IS NOT NULL AND length(trim(reason)) > 0))` · `forbid_update_delete()` triggers (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` and `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 - **Application rules:** Manual `ADJUSTMENT` entries require `admin_user_id` and a non-blank `reason`; `stock` and `stock_movement` updates always execute in the same transaction.
 - **Enums:** `type`:
-  - `SALE` — permanent deduction on confirmed store order payment
+  - `SALE` — permanent physical deduction on confirmed store order payment (the order's reservation is released at the same time with a `RELEASE`)
   - `RESERVE` — temporary hold on order creation awaiting payment
-  - `RELEASE` — release of reservation on timeout or cancellation before payment
+  - `RELEASE` — release of the reservation when the order expires, is canceled before payment or is paid (together with the `SALE`)
   - `RETURN` — restock from returned item in sellable condition (Milestone 2)
   - `LOSS` — damage or inventory write-off (requires reason)
   - `ADJUSTMENT` — manual admin adjustment (requires `admin_user_id`, `actor` and `reason`)
@@ -606,7 +606,7 @@ stateDiagram-v2
 
 - **Database constraints:** `FK shipment_id -> shipment(id) ON DELETE RESTRICT` · `forbid_update_delete()` triggers (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` and `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 - **Enums:** `status`:
-  - `CREATED` — shipment record opened after payment approval
+  - `PENDING` — shipment created after payment approval, awaiting picking and packing (in preparation)
   - `READY_TO_SHIP` — parcel packed/labeled awaiting carrier drop-off or pickup
   - `SHIPPED` — parcel dropped off with carrier
   - `IN_TRANSIT` — moving between carrier hubs
@@ -634,7 +634,7 @@ stateDiagram-v2
 #### `event_publication` (`shared`)
 
 - **Purpose:** PostgreSQL-backed transactional outbox for Spring Modulith domain events (replaces RabbitMQ/Kafka).
-- **Why it exists:** Persists events inside the business transaction; `EventResubmissionJob` retries only `FAILED` rows every 60s, while Spring Modulith's native staleness monitor transitions stuck `PUBLISHED`/`PROCESSING`/`RESUBMITTED` rows (e.g. after a crash) to `FAILED` without running active slow listeners in parallel.
+- **Why it exists:** Persists events inside the business transaction; `EventResubmissionJob` retries only `FAILED` rows every 60s, while Spring Modulith's native staleness monitor transitions stuck `PUBLISHED`/`PROCESSING`/`RESUBMITTED` rows (e.g. after a crash) to `FAILED` before they are resubmitted.
 
 | Column | Type | Key | Description |
 |---|---|---|---|
@@ -647,7 +647,7 @@ stateDiagram-v2
 | `status` | `varchar` | — | Current Spring Modulith publication status. |
 
 - **Database constraints:** `PRIMARY KEY (id)` · Exact v2 schema from `spring-modulith-events-jdbc 2.2.0`
-- **Application rules:** `EventResubmissionJob` resubmits only `FAILED` rows every 60s; `spring.modulith.events.staleness` (5m threshold / 1m check interval) detects orphaned `PUBLISHED`/`PROCESSING`/`RESUBMITTED` rows and marks them `FAILED` without interrupting in-flight listeners.
+- **Application rules:** `EventResubmissionJob` resubmits only `FAILED` rows every 60s; `spring.modulith.events.staleness` (5m threshold / 1m check interval) detects orphaned `PUBLISHED`/`PROCESSING`/`RESUBMITTED` rows and marks them `FAILED`. Limit: a listener still running after 5 minutes is also marked and resubmitted, and then runs in parallel with the original execution; listeners must therefore finish well within that window and be idempotent.
 - **Enums:** `status`:
   - `PUBLISHED` — persisted in the transaction and waiting for listener execution
   - `PROCESSING` — currently being executed by a listener

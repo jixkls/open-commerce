@@ -216,7 +216,7 @@ stateDiagram-v2
 | `low_stock_threshold` | `int` | — | Limite opcional (nullable): quando `(stock_quantity - reserved_quantity) <= low_stock_threshold`, avisa o lojista para repor. |
 
 - **Restrições no banco:** `UNIQUE(variant_id)` · `FK variant_id -> product_variant(id) ON DELETE RESTRICT` · `CHECK(stock_quantity >= 0)` (spec §7.2.1) · `CHECK(reserved_quantity >= 0)` · `CHECK(reserved_quantity <= stock_quantity)` · `CHECK(low_stock_threshold IS NULL OR low_stock_threshold >= 0)`
-- **Regras na aplicação:** Update condicional atômico via QueryDSL (`SET reserved_quantity = reserved_quantity + :q WHERE (stock_quantity - reserved_quantity) >= :q`) + lock otimista (`@Version`); saldo deve sempre coincidir com a soma dos movimentos em `stock_movement`; dispara alerta de estoque baixo ao lojista quando o saldo disponível atinge `low_stock_threshold`.
+- **Regras na aplicação:** Update condicional atômico via QueryDSL (`SET reserved_quantity = reserved_quantity + :q WHERE (stock_quantity - reserved_quantity) >= :q`) + lock otimista (`@Version`); `stock_quantity` sempre coincide com a soma do `quantity_delta` dos movimentos físicos (`SALE`, `RETURN`, `LOSS`, `ADJUSTMENT`, `EXTERNAL_SALE`) e `reserved_quantity` com a soma dos movimentos de reserva (`RESERVE`, `RELEASE`); dispara alerta de estoque baixo ao lojista quando o saldo disponível atinge `low_stock_threshold`.
 
 #### `stock_movement` (`catalog`) — append-only
 
@@ -228,8 +228,8 @@ stateDiagram-v2
 | `id` | `uuid` | `PK` | Identificador único (UUIDv7) do movimento. |
 | `stock_id` | `uuid` | `FK` | Registro de estoque afetado. |
 | `type` | `varchar` | — | Tipo do movimento (`NOT NULL`). |
-| `quantity_delta` | `int` | — | Variação aplicada (positiva para entrada/liberação, negativa para saída/reserva; `NOT NULL`). |
-| `balance_after` | `int` | — | Saldo físico resultante após este movimento (`NOT NULL`). |
+| `quantity_delta` | `int` | — | Variação aplicada ao saldo que o tipo altera: `stock_quantity` nos movimentos físicos (positiva na entrada, negativa na saída); `reserved_quantity` em `RESERVE` (positiva) e `RELEASE` (negativa) (`NOT NULL`). |
+| `balance_after` | `int` | — | Saldo físico (`stock_quantity`) após este movimento; em `RESERVE` e `RELEASE` repete o físico, que não muda (`NOT NULL`). |
 | `reference_type` | `varchar` | — | Tipo do registro de origem opcional (ex.: ORDER, RETURN, MANUAL). |
 | `reference_id` | `uuid` | — | ID do registro de origem opcional (ex.: `order.id`). |
 | `admin_user_id` | `uuid` | `FK` | Usuário admin responsável pelo ajuste/perda manual (nullable para movimentos automáticos). |
@@ -240,9 +240,9 @@ stateDiagram-v2
 - **Restrições no banco:** `FK stock_id -> stock(id) ON DELETE RESTRICT` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(quantity_delta <> 0)` · `CHECK(balance_after >= 0)` · `CHECK(type NOT IN ('ADJUSTMENT', 'LOSS') OR (reason IS NOT NULL AND length(trim(reason)) > 0))` · Triggers `forbid_update_delete()` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` e `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 - **Regras na aplicação:** Ajuste manual (`ADJUSTMENT`) exige `admin_user_id` preenchido e motivo legível; `stock` e `stock_movement` são gravados na mesma transação.
 - **Enums:** `type`:
-  - `SALE` — baixa definitiva na confirmação de pagamento de pedido da loja
+  - `SALE` — baixa definitiva do físico na confirmação de pagamento de pedido da loja (a reserva do pedido é liberada no mesmo momento com um `RELEASE`)
   - `RESERVE` — retenção temporária na criação do pedido aguardando pagamento
-  - `RELEASE` — liberação da reserva quando o pedido expira ou é cancelado antes do pagamento
+  - `RELEASE` — liberação da reserva quando o pedido expira, é cancelado antes do pagamento ou é pago (junto com o `SALE`)
   - `RETURN` — retorno ao estoque de item devolvido em boas condições (Marco 2)
   - `LOSS` — perda/avaria/quebra de inventário (exige motivo)
   - `ADJUSTMENT` — ajuste manual feito no admin (exige `admin_user_id`, `actor` e `reason`)
@@ -606,7 +606,7 @@ stateDiagram-v2
 
 - **Restrições no banco:** `FK shipment_id -> shipment(id) ON DELETE RESTRICT` · Triggers `forbid_update_delete()` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` e `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 - **Enums:** `status`:
-  - `CREATED` — registro de envio aberto após pagamento aprovado
+  - `PENDING` — envio criado após aprovação do pagamento, aguardando separação e embalagem (em preparo)
   - `READY_TO_SHIP` — pacote preparado/etiquetado aguardando coleta ou postagem
   - `SHIPPED` — objeto postado na transportadora
   - `IN_TRANSIT` — em transferência entre unidades da transportadora
@@ -634,7 +634,7 @@ stateDiagram-v2
 #### `event_publication` (`shared`)
 
 - **Para que serve:** Fila assíncrona persistida no Postgres (Spring Modulith). Substitui RabbitMQ/Kafka para e-mails, webhooks e syncs.
-- **Por que existe:** Grava o evento na mesma transação do banco: se um listener falhar, o `EventResubmissionJob` reprocessa apenas registros `FAILED` a cada 1 min; publicações travadas em `PUBLISHED`/`PROCESSING`/`RESUBMITTED` (ex.: queda do processo) são marcadas como `FAILED` pelo monitor nativo de `staleness` do Spring Modulith antes do reenvio, evitando execução duplicada em paralelo.
+- **Por que existe:** Grava o evento na mesma transação do banco: se um listener falhar, o `EventResubmissionJob` reprocessa apenas registros `FAILED` a cada 1 min; publicações travadas em `PUBLISHED`/`PROCESSING`/`RESUBMITTED` (ex.: queda do processo) são marcadas como `FAILED` pelo monitor nativo de `staleness` do Spring Modulith antes do reenvio.
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
@@ -647,7 +647,7 @@ stateDiagram-v2
 | `status` | `varchar` | — | Estado atual da publicação no Spring Modulith. |
 
 - **Restrições no banco:** `PRIMARY KEY (id)` · Schema v2 do `spring-modulith-events-jdbc 2.2.0`
-- **Regras na aplicação:** `EventResubmissionJob` reenvia apenas eventos `FAILED` a cada 60s; `spring.modulith.events.staleness` (5m / check 1m) detecta registros órfãos em `PUBLISHED`/`PROCESSING`/`RESUBMITTED` e os marca como `FAILED` sem interromper listeners ativos.
+- **Regras na aplicação:** `EventResubmissionJob` reenvia apenas eventos `FAILED` a cada 60s; `spring.modulith.events.staleness` (5m / check 1m) detecta registros órfãos em `PUBLISHED`/`PROCESSING`/`RESUBMITTED` e os marca como `FAILED`. Limite: um listener que continue rodando depois de 5 min também é marcado e reenviado, e passa a rodar em paralelo com a execução original; por isso listeners devem terminar bem antes desse prazo e ser idempotentes.
 - **Enums:** `status`:
   - `PUBLISHED` — gravado na transação e aguardando início do listener
   - `PROCESSING` — em execução por um listener
