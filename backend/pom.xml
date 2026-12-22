@@ -10,7 +10,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>io.github.jixkls</groupId>
+    <groupId>org.opencommerce</groupId>
     <artifactId>open-commerce-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>open-commerce-backend</name>
