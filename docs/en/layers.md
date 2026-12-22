@@ -10,13 +10,16 @@ Related documents: [Architecture](architecture.md) · [Security](security.md) ·
 
 ## 1. Current layout (`shared`)
 
-So far, only the `shared` module has Java classes beyond `package-info.java`, organized into three subpackages:
+So far, only the `shared` module has Java classes beyond `package-info.java`, organized into six subpackages:
 
-| Existing subpackage | Files                                                                                                                                                  | Purpose                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| `config/`           | `backend/src/main/java/org/opencommerce/shared/config/OpenApiConfig.java`, `backend/src/main/java/org/opencommerce/shared/config/StoreProperties.java` | SpringDoc/OpenAPI setup and `@ConfigurationProperties` |
-| `persistence/`      | `backend/src/main/java/org/opencommerce/shared/persistence/QuerydslConfig.java`                                                                        | `JPAQueryFactory` bean configuration                   |
-| `web/`              | `backend/src/main/java/org/opencommerce/shared/web/MetaController.java`, `backend/src/main/java/org/opencommerce/shared/web/StoreMetaResponse.java`    | `GET /api/store/meta` endpoint and its response record |
+| Existing subpackage | Files                                                                                                                                                                                                                                              | Purpose                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `config/`           | `backend/src/main/java/org/opencommerce/shared/config/`: `OpenApiConfig.java`, `SchedulingConfig.java`, `StoreProperties.java`                                                                                                                     | SpringDoc/OpenAPI setup, `@ConfigurationProperties` and scheduling (`@EnableScheduling`)                       |
+| `crypto/`           | `backend/src/main/java/org/opencommerce/shared/crypto/`: `AesGcmSecretCipher.java`, `EncryptionProperties.java`, `SecretCipher.java`                                                                                                               | AES-256-GCM encryption of secrets stored in the database, and its key (`opencommerce.security.encryption-key`) |
+| `error/`            | `backend/src/main/java/org/opencommerce/shared/error/`: `BusinessException.java`, `NotFoundException.java`                                                                                                                                         | Business rule (422) and missing resource (404) exceptions                                                      |
+| `event/`            | `backend/src/main/java/org/opencommerce/shared/event/`: `EventResubmissionJob.java`, `EventResubmissionProperties.java`                                                                                                                            | Scheduled resubmission of failed Spring Modulith events                                                        |
+| `persistence/`      | `backend/src/main/java/org/opencommerce/shared/persistence/`: `AuditPersistenceConfig.java`, `AuditRevision.java`, `AuditRevisionListener.java`, `BaseEntity.java`, `CurrentActorProvider.java`, `QuerydslConfig.java`, `SystemActorProvider.java` | `JPAQueryFactory` bean, base entity and Envers auditing                                                        |
+| `web/`              | `backend/src/main/java/org/opencommerce/shared/web/`: `GlobalExceptionHandler.java`, `MetaController.java`, `StoreMetaResponse.java`                                                                                                               | `GET /api/store/meta` endpoint with its response record, and global error handling as `ProblemDetail`          |
 
 The other 14 modules currently contain only `package-info.java` (listed in [architecture.md](architecture.md)).
 
@@ -102,5 +105,5 @@ Enforced by: `backend/src/test/java/org/opencommerce/ModularityTest.java`.
 
 1. Pick the **module** in [architecture.md](architecture.md).
 2. Pick the **layer** from section 2 above.
-3. If adding a table or changing a column, add a Flyway migration under `backend/src/main/resources/db/migration/` (`ON DELETE RESTRICT` on foreign keys and `*_aud` table for audited entities, per `V1__baseline.sql`).
+3. If adding a table or changing a column, add a Flyway migration under `backend/src/main/resources/db/migration/` (`ON DELETE RESTRICT` on foreign keys and `*_aud` table for audited entities, per `V1__baseline.sql`). New entities extend `BaseEntity`, and every history table gets the two `forbid_update_delete()` triggers described in [architecture.md](architecture.md).
 4. If changing any HTTP endpoint or response DTO, regenerate the TypeScript client: export the OpenAPI spec with `cd backend && ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT`, then run `yarn api:generate` from the repository root, and commit `packages/api-client/` in the same PR.
