@@ -1,1 +1,95 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --surface-canvas: #f8f9fc;
+  --surface-card: #ffffff;
+  --surface-nav: #e9eef8;
+  --surface-subtle: #dce4f4;
+
+  --ink-primary: #142340;
+  --ink-secondary: #354768;
+  --ink-tertiary: #4e6080;
+  --ink-muted: #566785;
+
+  --border-hairline: rgba(20, 35, 64, 0.12);
+  --border-strong: rgba(20, 35, 64, 0.22);
+
+  --accent-store: #234ccc;
+  --accent-store-soft: #e2ebff;
+  --accent-store-ring: rgba(35, 76, 204, 0.2);
+
+  --accent-ml: #934609;
+  --accent-ml-soft: #fff3d6;
+  --accent-ml-ring: rgba(147, 70, 9, 0.2);
+
+  --shadow-popover:
+    0 0 0 1px rgba(15, 23, 42, 0.07),
+    0 8px 24px -4px rgba(15, 23, 42, 0.10),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+[data-world="store"] {
+  --accent: var(--accent-store);
+  --accent-soft: var(--accent-store-soft);
+}
+
+[data-world="mercado-livre"] {
+  --accent: var(--accent-ml);
+  --accent-soft: var(--accent-ml-soft);
+}
+
+body:has([aria-modal="true"]) {
+  overflow: hidden;
+}
+
+@layer base {
+  html {
+    scroll-padding-block-start: 4rem;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:enabled {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
