@@ -435,4 +435,4 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 | 20 | Return requested outside the system; refund only with proof of shipment or product received | maintainer |
 | 21 | MVP scope as per §14.1: coupon in; boleto and NF-e later | maintainer |
 | 22 | No customized or made-to-order products; bulk import via spreadsheet after the MVP | maintainer |
-| 23 | The last active owner cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order | maintainer |
+| 23 | The last active owner cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order, always through a refund (the order goes to `REFUNDED`, never straight to `CANCELED`) | maintainer |
