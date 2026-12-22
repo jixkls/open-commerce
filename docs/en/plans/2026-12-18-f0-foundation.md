@@ -24,7 +24,7 @@ Maintainer decisions (spec §16) that apply to all of F0:
 
 ## Conventions already established in the code
 The code is the source of truth; these conventions came from the cards already delivered and can evolve through PRs.
-- Base package `io.github.jixkls.opencommerce`; test fixtures outside it, in `io.github.jixkls.testfixture.*`.
+- Base package `org.opencommerce`; test fixtures outside it, in `org.testfixture.*`.
 - The public part of each module lives in the `<module>.api` subpackage (`@NamedInterface("api")`); everything else is internal.
 - API prefixes: `/api/store/**`, `/api/admin/**` and `/api/webhooks/**`.
 - Every `*IT` runs in `./mvnw verify`, through Failsafe.

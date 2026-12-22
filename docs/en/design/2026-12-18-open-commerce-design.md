@@ -136,7 +136,7 @@ open-commerce/
     └── en/                       # English translation, same structure
 ```
 
-The base package name is **[left to the builder]**, for example `io.github.jixkls.opencommerce`.
+The base package name is **[left to the builder]**, for example `org.opencommerce`.
 
 ## 6. Layers within each module
 
