@@ -90,6 +90,35 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void malformedJsonBodyReturns400ProblemDetail() {
+        assertThat(mockMvc.post().uri("/test/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":"))
+                .hasStatus(400)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(400));
+    }
+
+    @Test
+    void unknownRouteReturns404ProblemDetail() {
+        assertThat(mockMvc.get().uri("/test/does-not-exist"))
+                .hasStatus(404)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(404));
+    }
+
+    @Test
+    void wrongHttpMethodReturns405ProblemDetail() {
+        assertThat(mockMvc.post().uri("/test/business"))
+                .hasStatus(405)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> assertThat(json).extractingPath("$.status").isEqualTo(405));
+    }
+
+    @Test
     void unexpectedErrorHidesDetails() {
         assertThat(mockMvc.get().uri("/test/unexpected"))
                 .hasStatus(500)
