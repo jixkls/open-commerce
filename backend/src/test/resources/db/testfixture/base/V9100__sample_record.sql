@@ -24,3 +24,8 @@ CREATE TRIGGER sample_history_append_only
     BEFORE UPDATE OR DELETE ON sample_history
     FOR EACH ROW
     EXECUTE FUNCTION forbid_update_delete();
+
+CREATE TRIGGER sample_history_append_only_truncate
+    BEFORE TRUNCATE ON sample_history
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION forbid_update_delete();

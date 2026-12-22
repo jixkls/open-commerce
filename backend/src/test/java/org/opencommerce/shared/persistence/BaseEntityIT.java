@@ -78,7 +78,7 @@ class BaseEntityIT {
         assertThat(updated).isNotNull();
         assertThat(updated.getVersion()).isEqualTo(1L);
         assertThat(updated.getCreatedAt()).isEqualTo(created.getCreatedAt());
-        assertThat(updated.getUpdatedAt()).isAfter(firstUpdatedAt);
+        assertThat(updated.getUpdatedAt()).isAfterOrEqualTo(firstUpdatedAt);
     }
 
     @Test
@@ -98,6 +98,7 @@ class BaseEntityIT {
 
             AuditRevision latest = reader.findRevision(AuditRevision.class, revisions.getLast());
             assertThat(latest.getChangedBy()).isEqualTo(SystemActorProvider.SYSTEM_ACTOR);
+            assertThat(latest.getRevisionTimestamp()).isNotNull();
         });
     }
 

@@ -46,5 +46,16 @@ class AppendOnlyGuardIT {
                 .update())
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("append-only");
+
+        assertThatThrownBy(() -> jdbc.sql("TRUNCATE sample_history").update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only")
+                .hasMessageContaining("TRUNCATE");
+
+        Long count = jdbc.sql("SELECT COUNT(*) FROM sample_history WHERE id = :id")
+                .param("id", id)
+                .query(Long.class)
+                .single();
+        assertThat(count).isEqualTo(1L);
     }
 }
