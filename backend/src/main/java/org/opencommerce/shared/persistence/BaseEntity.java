@@ -40,12 +40,7 @@ public abstract class BaseEntity {
 
     @PreUpdate
     void onUpdate() {
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        if (this.updatedAt != null && !now.isAfter(this.updatedAt)) {
-            this.updatedAt = this.updatedAt.plus(1, ChronoUnit.MICROS);
-        } else {
-            this.updatedAt = now;
-        }
+        this.updatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     public UUID getId() {

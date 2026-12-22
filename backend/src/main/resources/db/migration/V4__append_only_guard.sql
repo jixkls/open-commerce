@@ -3,6 +3,6 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    RAISE EXCEPTION 'Table % is append-only; UPDATE and DELETE are forbidden', TG_TABLE_NAME;
+    RAISE EXCEPTION 'Table % is append-only; UPDATE, DELETE and TRUNCATE are forbidden', TG_TABLE_NAME;
 END;
 $$;

@@ -6,5 +6,5 @@ import org.springframework.validation.annotation.Validated;
 
 @Validated
 @ConfigurationProperties(prefix = "opencommerce.security")
-public record SecurityProperties(@NotBlank String encryptionKey) {
+public record EncryptionProperties(@NotBlank String encryptionKey) {
 }

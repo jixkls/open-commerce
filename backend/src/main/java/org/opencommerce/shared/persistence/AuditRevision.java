@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import org.hibernate.envers.RevisionEntity;
 import org.hibernate.envers.RevisionNumber;
 import org.hibernate.envers.RevisionTimestamp;
@@ -22,7 +23,7 @@ public class AuditRevision {
 
     @RevisionTimestamp
     @Column(name = "revision_timestamp", nullable = false)
-    private long revisionTimestamp;
+    private Instant revisionTimestamp;
 
     @Column(name = "changed_by", nullable = false, length = 100)
     private String changedBy;
@@ -34,7 +35,7 @@ public class AuditRevision {
         return id;
     }
 
-    public long getRevisionTimestamp() {
+    public Instant getRevisionTimestamp() {
         return revisionTimestamp;
     }
 

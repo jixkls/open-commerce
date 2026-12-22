@@ -1,15 +1,8 @@
 package org.opencommerce.shared.error;
 
-public class NotFoundException extends RuntimeException {
-
-    private final String code;
+public class NotFoundException extends BusinessException {
 
     public NotFoundException(String code, String message) {
-        super(message);
-        this.code = code;
-    }
-
-    public String getCode() {
-        return code;
+        super(code, message);
     }
 }

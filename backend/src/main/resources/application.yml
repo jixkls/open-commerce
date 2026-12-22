@@ -21,6 +21,11 @@ spring:
         schema-initialization:
           # Flyway owns the event_publication table (V3__event_publication.sql).
           enabled: false
+      staleness:
+        published: 5m
+        processing: 5m
+        resubmitted: 5m
+        check-interval: 1m
 
 server:
   forward-headers-strategy: framework

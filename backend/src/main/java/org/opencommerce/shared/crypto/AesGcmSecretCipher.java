@@ -25,7 +25,7 @@ public class AesGcmSecretCipher implements SecretCipher {
     private final SecureRandom secureRandom;
 
     @Autowired
-    public AesGcmSecretCipher(SecurityProperties properties) {
+    public AesGcmSecretCipher(EncryptionProperties properties) {
         this(decodeKey(properties.encryptionKey()));
     }
 
