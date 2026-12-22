@@ -1,12 +1,12 @@
-package io.github.jixkls.opencommerce.shared.persistence;
+package org.opencommerce.shared.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.querydsl.jpa.impl.JPAQueryFactory;
-import io.github.jixkls.opencommerce.TestcontainersConfiguration;
-import io.github.jixkls.testfixture.spike.QSpikeItem;
-import io.github.jixkls.testfixture.spike.SpikeItem;
-import io.github.jixkls.testfixture.spike.SpikeItemRepository;
+import org.opencommerce.TestcontainersConfiguration;
+import org.testfixture.spike.QSpikeItem;
+import org.testfixture.spike.SpikeItem;
+import org.testfixture.spike.SpikeItemRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +25,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 class QuerydslCompatibilityIT {
 
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan("io.github.jixkls.testfixture.spike")
-    @EnableJpaRepositories("io.github.jixkls.testfixture.spike")
+    @EntityScan("org.testfixture.spike")
+    @EnableJpaRepositories("org.testfixture.spike")
     static class SpikePersistenceConfiguration {
     }
 

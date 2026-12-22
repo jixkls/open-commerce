@@ -1,8 +1,8 @@
-package io.github.jixkls.opencommerce.shared.web;
+package org.opencommerce.shared.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.jixkls.opencommerce.shared.config.StoreProperties;
+import org.opencommerce.shared.config.StoreProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

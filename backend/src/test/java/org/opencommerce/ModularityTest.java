@@ -1,10 +1,10 @@
-package io.github.jixkls.opencommerce;
+package org.opencommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.importer.ImportOption;
-import io.github.jixkls.testfixture.violation.ViolationFixtureApplication;
+import org.testfixture.violation.ViolationFixtureApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;

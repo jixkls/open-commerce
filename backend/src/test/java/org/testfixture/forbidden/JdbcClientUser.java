@@ -1,4 +1,4 @@
-package io.github.jixkls.testfixture.forbidden;
+package org.testfixture.forbidden;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 

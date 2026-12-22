@@ -1,4 +1,4 @@
-package io.github.jixkls.opencommerce;
+package org.opencommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

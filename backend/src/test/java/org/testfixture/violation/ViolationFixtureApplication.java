@@ -1,4 +1,4 @@
-package io.github.jixkls.testfixture.violation;
+package org.testfixture.violation;
 
 import org.springframework.modulith.Modulithic;
 

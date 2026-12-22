@@ -1,6 +1,6 @@
-package io.github.jixkls.testfixture.violation.a;
+package org.testfixture.violation.a;
 
-import io.github.jixkls.testfixture.violation.b.internal.BSecret;
+import org.testfixture.violation.b.internal.BSecret;
 
 public class AService {
 

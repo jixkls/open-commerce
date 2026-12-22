@@ -1,4 +1,4 @@
-package io.github.jixkls.opencommerce;
+package org.opencommerce;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,29 +13,29 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
-import io.github.jixkls.opencommerce.shared.persistence.QuerydslConfig;
-import io.github.jixkls.testfixture.forbidden.CriteriaModificationCaller;
-import io.github.jixkls.testfixture.forbidden.CriteriaQueryCaller;
-import io.github.jixkls.testfixture.forbidden.JdbcClientUser;
-import io.github.jixkls.testfixture.forbidden.JdbcTemplateUser;
-import io.github.jixkls.testfixture.forbidden.NamedParameterJdbcTemplateUser;
-import io.github.jixkls.testfixture.forbidden.MutationQueryCaller;
-import io.github.jixkls.testfixture.forbidden.NamedNativeQueryEntity;
-import io.github.jixkls.testfixture.forbidden.NamedQueryEntity;
-import io.github.jixkls.testfixture.forbidden.NativeQueryAnnotationRepository;
-import io.github.jixkls.testfixture.forbidden.NativeQueryCaller;
-import io.github.jixkls.testfixture.forbidden.QueryAnnotationRepository;
-import io.github.jixkls.testfixture.forbidden.SelectionQueryCaller;
-import io.github.jixkls.testfixture.forbidden.SessionQueryCaller;
-import io.github.jixkls.testfixture.forbidden.StringQueryCaller;
-import io.github.jixkls.testfixture.forbidden.StringQueryWithoutResultTypeCaller;
+import org.opencommerce.shared.persistence.QuerydslConfig;
+import org.testfixture.forbidden.CriteriaModificationCaller;
+import org.testfixture.forbidden.CriteriaQueryCaller;
+import org.testfixture.forbidden.JdbcClientUser;
+import org.testfixture.forbidden.JdbcTemplateUser;
+import org.testfixture.forbidden.NamedParameterJdbcTemplateUser;
+import org.testfixture.forbidden.MutationQueryCaller;
+import org.testfixture.forbidden.NamedNativeQueryEntity;
+import org.testfixture.forbidden.NamedQueryEntity;
+import org.testfixture.forbidden.NativeQueryAnnotationRepository;
+import org.testfixture.forbidden.NativeQueryCaller;
+import org.testfixture.forbidden.QueryAnnotationRepository;
+import org.testfixture.forbidden.SelectionQueryCaller;
+import org.testfixture.forbidden.SessionQueryCaller;
+import org.testfixture.forbidden.StringQueryCaller;
+import org.testfixture.forbidden.StringQueryWithoutResultTypeCaller;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ArchitectureRulesTest {
 
-    private static final String PRODUCTION_PACKAGE = "io.github.jixkls.opencommerce";
+    private static final String PRODUCTION_PACKAGE = "org.opencommerce";
 
     private static final List<String> STRING_QUERY_ANNOTATIONS = List.of(
             "org.springframework.data.jpa.repository.Query",

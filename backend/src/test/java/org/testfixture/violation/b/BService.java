@@ -1,4 +1,4 @@
-package io.github.jixkls.testfixture.violation.b;
+package org.testfixture.violation.b;
 
 public class BService {
 }

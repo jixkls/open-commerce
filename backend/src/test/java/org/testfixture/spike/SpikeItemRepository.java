@@ -1,4 +1,4 @@
-package io.github.jixkls.testfixture.spike;
+package org.testfixture.spike;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
