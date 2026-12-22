@@ -1,19 +1,24 @@
 import { createApiClient } from "@open-commerce/api-client";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
+import App, { AdminApp } from "./App";
 import { getApi } from "./lib/api";
+import { RouteGuard } from "./shell/RouteGuard";
+import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
 function stubApi(response: Response) {
   const fetchStub = vi.fn(async () => response);
   vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
+  return fetchStub;
 }
 
 describe("App", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    window.history.replaceState(null, "", "/");
   });
 
   it("showsStoreNameFromApi", async () => {
@@ -25,12 +30,211 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Loja Teste" })).toBeInTheDocument();
   });
 
-  it("showsErrorWhenApiFails", async () => {
-    stubApi(Response.json({ error: "boom" }, { status: 500 }));
+  it("showsErrorWhenApiFailsAndAllowsRetry", async () => {
+    const fetchStub = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: "boom" }, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ name: "Loja Recuperada", currency: "BRL" }));
+    vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
 
     render(<App />);
 
     expect(await screen.findByText("Não foi possível carregar a loja.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Loja Recuperada" })).toBeInTheDocument();
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+  });
+
+  it("showsStoreActiveAndMercadoLivreDisabledInChannelDropdown", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "open-commerce" })).toBeInTheDocument();
+
+    const trigger = screen.getByRole("button", { name: "Canal de vendas" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAttribute("title", "Canal: Loja");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    const menu = screen.getByRole("menu", { name: "Seletor de mundo" });
+    const storeOption = within(menu).getByRole("menuitemradio", { name: /Loja/i });
+    const mlOption = within(menu).getByRole("menuitemradio", { name: /Mercado Livre/i });
+
+    expect(storeOption).toBeEnabled();
+    expect(storeOption).toHaveAttribute("aria-checked", "true");
+    expect(mlOption).toBeDisabled();
+    expect(within(mlOption).getByText("Em breve")).toBeInTheDocument();
+
+    fireEvent.click(mlOption);
+    expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("main")).getByText(/As seções da loja ainda estão em preparação/i),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Seletor de mundo" })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
+    expect(within(screen.getByRole("main")).queryByText("Em breve")).not.toBeInTheDocument();
+    expect(catalog.getByRole("link", { name: "Produtos" })).toHaveAttribute("href", "/store/products");
+  });
+
+  it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+
+    render(
+      <MemoryRouter initialEntries={["/mercado-livre"]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Navegação do mundo Loja" })).toBeInTheDocument();
+  });
+
+  it("swapsNavigationAndContentWhenSwitchingEnabledWorldsViaDropdown", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+    const bothEnabled = DEFAULT_WORLDS.map((world) => ({
+      ...world,
+      enabled: true,
+      badge: undefined,
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/store"]}>
+        <AdminApp worlds={bothEnabled} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    const storeNav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(storeNav).getByRole("link", { name: /Produtos/i })).toBeInTheDocument();
+    expect(within(storeNav).getByRole("link", { name: /Cupons/i })).toBeInTheDocument();
+    expect(within(storeNav).queryByRole("link", { name: /Anúncios/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Canal de vendas" }));
+    const menu = screen.getByRole("menu", { name: "Seletor de mundo" });
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Mercado Livre/i }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Mercado Livre" })).toBeInTheDocument();
+    const mlNav = screen.getByRole("navigation", { name: "Navegação do mundo Mercado Livre" });
+    expect(within(mlNav).getByRole("link", { name: /Anúncios/i })).toBeInTheDocument();
+    expect(within(mlNav).getByRole("link", { name: /Perguntas/i })).toBeInTheDocument();
+    expect(within(mlNav).queryByRole("link", { name: /Produtos/i })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("main")).getByText(/As seções do Mercado Livre ainda estão em preparação/i),
+    ).toBeInTheDocument();
+  });
+
+  it("collapsesAndExpandsDesktopSidebarWhileKeepingChannelDropdownUsable", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+
+    render(
+      <MemoryRouter initialEntries={["/store"]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    const expandButton = await screen.findByRole("button", { name: "Expandir menu" });
+    expect(expandButton).toHaveAttribute("aria-expanded", "false");
+
+    const trigger = screen.getByRole("button", { name: "Canal de vendas" });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu", { name: "Seletor de mundo" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(expandButton);
+    const collapseButton = screen.getByRole("button", { name: "Recolher menu" });
+    expect(collapseButton).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(collapseButton);
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("filtersSectionsWithoutAccentsAndRecoversFromEmptyResults", async () => {
+    stubApi(Response.json({ name: "Loja", currency: "BRL" }));
+    render(
+      <MemoryRouter>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "catalogo" } });
+    expect(screen.getAllByRole("region")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Catálogo" })).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "xyz" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma seção encontrada");
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("region", { name: "Vendas" })).toBeInTheDocument();
+  });
+
+  it("navigatesBetweenSectionsWithinActiveWorld", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+
+    render(
+      <MemoryRouter initialEntries={["/store"]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
+    const productsLink = within(nav).getByRole("link", { name: /Produtos/i });
+
+    fireEvent.click(productsLink);
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
+    expect(productsLink).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(screen.getByRole("link", { name: /Voltar para Visão geral/i }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("opensAndClosesMobileDrawerWithButtonAndEscape", async () => {
+    stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
+
+    render(
+      <MemoryRouter initialEntries={["/store"]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    const openButton = await screen.findByRole("button", { name: "Abrir menu" });
+    expect(openButton).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(openButton);
+    expect(openButton).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog", { name: "Menu de navegação" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).not.toBeInTheDocument();
+    expect(openButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("blocksProtectedRoutesInRouteGuardWhenNotAllowed", () => {
+    render(
+      <MemoryRouter initialEntries={["/secret"]}>
+        <Routes>
+          <Route element={<RouteGuard isAllowed={false} fallback={<p>Acesso negado</p>} />}>
+            <Route path="/secret" element={<p>Área protegida</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Acesso negado")).toBeInTheDocument();
+    expect(screen.queryByText("Área protegida")).not.toBeInTheDocument();
   });
 });
