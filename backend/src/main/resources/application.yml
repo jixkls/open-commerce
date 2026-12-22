@@ -1,6 +1,10 @@
 spring:
   application:
     name: open-commerce
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     # No local defaults on purpose: production must set these. Local defaults live in application-dev.yml.
     url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}
@@ -45,6 +49,24 @@ opencommerce:
   security:
     # No production default on purpose: must be a 32-byte Base64 AES-256 key.
     encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY}
+  storage:
+    type: ${OPENCOMMERCE_STORAGE_TYPE:local}
+    local:
+      root-dir: ${OPENCOMMERCE_STORAGE_LOCAL_ROOT_DIR:./data/media}
+      public-base-url: ${OPENCOMMERCE_STORAGE_PUBLIC_BASE_URL:/media}
+    s3:
+      endpoint: ${OPENCOMMERCE_STORAGE_S3_ENDPOINT:}
+      region: ${OPENCOMMERCE_STORAGE_S3_REGION:auto}
+      bucket: ${OPENCOMMERCE_STORAGE_S3_BUCKET:}
+      access-key: ${OPENCOMMERCE_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${OPENCOMMERCE_STORAGE_S3_SECRET_KEY:}
+      public-base-url: ${OPENCOMMERCE_STORAGE_PUBLIC_BASE_URL:}
+      path-style-access: ${OPENCOMMERCE_STORAGE_S3_PATH_STYLE:false}
+    image:
+      max-size-bytes: 5242880
+      max-dimension: 8000
+      max-pixels: 40000000
+      jpeg-quality: 0.85
 
 ---
 spring:
