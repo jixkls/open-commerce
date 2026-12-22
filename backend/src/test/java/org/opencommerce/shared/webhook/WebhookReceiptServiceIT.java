@@ -1,0 +1,34 @@
+package org.opencommerce.shared.webhook;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.opencommerce.TestcontainersConfiguration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.context.annotation.Import;
+
+@SpringBootTest(webEnvironment = WebEnvironment.NONE)
+@Import(TestcontainersConfiguration.class)
+class WebhookReceiptServiceIT {
+
+    @Autowired
+    WebhookReceiptService webhookReceiptService;
+
+    @Autowired
+    WebhookReceiptRepository webhookReceiptRepository;
+
+    @AfterEach
+    void tearDown() {
+        webhookReceiptRepository.deleteAll();
+    }
+
+    @Test
+    void registersFirstDeliveryOnly() {
+        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.RESEND, "evt-1")).isTrue();
+        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.RESEND, "evt-1")).isFalse();
+        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.MERCADO_PAGO, "evt-1")).isTrue();
+    }
+}
