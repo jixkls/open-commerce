@@ -97,6 +97,9 @@ Every document exists in English (`docs/en/`) and Brazilian Portuguese (`docs/pt
 - [Design document](docs/en/design/2026-12-18-open-commerce-design.md): goals, architecture, domain, integrations, security and decisions.
 - [Roadmap](docs/en/plans/2026-12-18-roadmap.md): phases and cards with acceptance criteria.
 - [Phase F0 plan](docs/en/plans/2026-12-18-f0-foundation.md): goals, firm rules and criteria for the foundation cards (a guide, not a script).
+- [Architecture](docs/en/architecture.md): modules, dependencies between them and how the backend is organized today.
+- [Layers](docs/en/layers.md): where each kind of class goes inside a module and what the build allows or forbids.
+- [Security](docs/en/security.md): security controls that already exist and the outline planned for upcoming phases.
 
 ## Roadmap at a glance
 

@@ -97,6 +97,9 @@ Todo documento existe em português (`docs/pt-BR/`) e em inglês (`docs/en/`), c
 - [Documento de design](docs/pt-BR/design/2026-12-18-open-commerce-design.md): objetivos, arquitetura, domínio, integrações, segurança e decisões.
 - [Roadmap](docs/pt-BR/plans/2026-12-18-roadmap.md): fases e cards com critérios de aceite.
 - [Plano da fase F0](docs/pt-BR/plans/2026-12-18-f0-foundation.md): objetivos, regras firmes e critérios dos cards da fundação (guia, não roteiro).
+- [Arquitetura](docs/pt-BR/architecture.md): módulos, dependências entre eles e como o backend está organizado hoje.
+- [Camadas](docs/pt-BR/layers.md): onde cada tipo de classe fica dentro de um módulo e o que o build permite ou proíbe.
+- [Segurança](docs/pt-BR/security.md): controles de segurança que já existem e o esboço planejado para as próximas fases.
 
 ## Roadmap resumido
 
