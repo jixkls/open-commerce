@@ -12,3 +12,5 @@ opencommerce:
   security:
     # Public development-only 32-byte AES-256 key. Never use in production.
     encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  email:
+    from: ${OPENCOMMERCE_EMAIL_FROM:open-commerce <no-reply@localhost>}

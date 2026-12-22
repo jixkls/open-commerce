@@ -67,6 +67,13 @@ opencommerce:
       max-dimension: 8000
       max-pixels: 40000000
       jpeg-quality: 0.85
+  email:
+    provider: ${OPENCOMMERCE_EMAIL_PROVIDER:smtp}   # smtp | resend
+    from: ${OPENCOMMERCE_EMAIL_FROM:}               # e.g. "Store <no-reply@store.com>"; the dev profile has a default
+    resend:
+      base-url: ${OPENCOMMERCE_EMAIL_RESEND_BASE_URL:https://api.resend.com}
+      api-key: ${OPENCOMMERCE_EMAIL_RESEND_API_KEY:}
+      webhook-secret: ${OPENCOMMERCE_EMAIL_RESEND_WEBHOOK_SECRET:}
 
 ---
 spring:
