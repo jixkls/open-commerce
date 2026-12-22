@@ -136,7 +136,7 @@ open-commerce/
     └── en/                       # tradução em inglês, mesma estrutura
 ```
 
-O nome do pacote base fica **[a cargo do builder]**, por exemplo `io.github.jixkls.opencommerce`.
+O nome do pacote base fica **[a cargo do builder]**, por exemplo `org.opencommerce`.
 
 ## 6. Camadas dentro de cada módulo
 

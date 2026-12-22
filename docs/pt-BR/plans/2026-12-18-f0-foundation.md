@@ -24,7 +24,7 @@ Decisões do mantenedor (spec §16) que valem para toda a F0:
 
 ## Convenções já estabelecidas no código
 O código é a fonte da verdade; estas convenções vieram dos cards já entregues e podem evoluir por PR.
-- Pacote base `io.github.jixkls.opencommerce`; fixtures de teste fora dele, em `io.github.jixkls.testfixture.*`.
+- Pacote base `org.opencommerce`; fixtures de teste fora dele, em `org.testfixture.*`.
 - A parte pública de cada módulo fica no subpacote `<modulo>.api` (`@NamedInterface("api")`); o resto é interno.
 - Prefixos de API: `/api/store/**`, `/api/admin/**` e `/api/webhooks/**`.
 - Todo `*IT` roda no `./mvnw verify`, pelo Failsafe.
