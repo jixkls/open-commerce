@@ -70,7 +70,7 @@ class AdminAuthIT {
     void sessionWithoutLoginReturnsNullUserAndIssuesCsrfCookie() {
         MvcTestResult result = mockMvc.get().uri("/api/admin/auth/session").exchange();
 
-        assertThat(result).hasStatusOk().bodyJson().extractingPath("$.user").isNull();
+        assertThat(result).hasStatusOk().bodyJson().doesNotHavePath("$.user");
         assertThat(result.getResponse().getCookie(CSRF_COOKIE)).isNotNull();
     }
 
@@ -93,7 +93,7 @@ class AdminAuthIT {
 
     @Test
     void loginAcceptsEmailWithUppercaseAndSpaces() {
-        MvcTestResult result = login("OWNER@Example.COM", OWNER_PASSWORD, null);
+        MvcTestResult result = login("  OWNER@Example.COM ", OWNER_PASSWORD, null);
 
         assertThat(result).hasStatusOk().bodyJson().extractingPath("$.email").isEqualTo(OWNER_EMAIL);
     }
@@ -148,7 +148,7 @@ class AdminAuthIT {
         assertThat(secondSession).isNotNull();
         assertThat(secondSession.getValue()).isNotEqualTo(firstSession.getValue());
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(firstSession))
-                .hasStatusOk().bodyJson().extractingPath("$.user").isNull();
+                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(secondSession))
                 .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(OWNER_EMAIL);
     }
@@ -164,7 +164,7 @@ class AdminAuthIT {
         assertThat(logout).hasStatus(204);
         assertThat(setCookieHeader(logout, SESSION_COOKIE)).contains("Max-Age=0");
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user").isNull();
+                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
         assertThat(mockMvc.post().uri("/api/admin/auth/logout")
                 .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
                 .hasStatus(401);
@@ -177,7 +177,7 @@ class AdminAuthIT {
         jdbc.sql("DELETE FROM spring_session").update();
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user").isNull();
+                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
     }
 
     private String csrfToken() {
