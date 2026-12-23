@@ -3,6 +3,7 @@ package org.opencommerce.shared.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.opencommerce.OpenCommerceApplication;
 import org.opencommerce.TestcontainersConfiguration;
 import org.testfixture.base.SampleRecord;
 import org.testfixture.base.SampleRecordRepository;
@@ -32,8 +33,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class BaseEntityIT {
 
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan(basePackageClasses = {AuditRevision.class, SampleRecord.class})
-    @EnableJpaRepositories(basePackageClasses = SampleRecordRepository.class)
+    @EntityScan(basePackageClasses = {OpenCommerceApplication.class, SampleRecord.class})
+    @EnableJpaRepositories(basePackageClasses = {OpenCommerceApplication.class, SampleRecordRepository.class})
     static class FixturePersistenceConfig {
     }
 
