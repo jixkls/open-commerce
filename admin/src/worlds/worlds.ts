@@ -1,3 +1,5 @@
+import type { AdminRole } from "../auth/roles";
+
 export type WorldId = "store" | "mercado-livre";
 
 export type NavIconId =
@@ -26,6 +28,8 @@ export interface WorldNavItem {
   segment: string;
   icon: NavIconId;
   status: "ready" | "soon";
+  /** Roles allowed to see this item. Omitted means every role. */
+  roles?: readonly AdminRole[];
 }
 
 export interface WorldNavSection {
@@ -44,6 +48,8 @@ export interface WorldDefinition {
   badge?: string;
   navSections: readonly WorldNavSection[];
 }
+
+export const OWNER_OR_ADMIN: readonly AdminRole[] = ["OWNER", "ADMIN"];
 
 export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
   {
@@ -81,8 +87,8 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         label: "Vendas",
         items: [
           { id: "orders", label: "Pedidos", segment: "orders", icon: "ShoppingBag", status: "soon" },
-          { id: "customers", label: "Clientes", segment: "customers", icon: "Users", status: "soon" },
-          { id: "coupons", label: "Cupons", segment: "coupons", icon: "Ticket", status: "soon" },
+          { id: "customers", label: "Clientes", segment: "customers", icon: "Users", status: "soon", roles: OWNER_OR_ADMIN },
+          { id: "coupons", label: "Cupons", segment: "coupons", icon: "Ticket", status: "soon", roles: OWNER_OR_ADMIN },
         ],
       },
       {
@@ -100,7 +106,7 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         items: [
           { id: "emails", label: "E-mails enviados", segment: "emails", icon: "Mail", status: "soon" },
           { id: "audit", label: "Auditoria", segment: "audit", icon: "History", status: "soon" },
-          { id: "users", label: "Usuários", segment: "users", icon: "UserCog", status: "soon" },
+          { id: "users", label: "Usuários", segment: "users", icon: "UserCog", status: "soon", roles: OWNER_OR_ADMIN },
         ],
       },
     ],
@@ -135,7 +141,7 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
           { id: "ml-orders", label: "Pedidos ML", segment: "orders", icon: "ShoppingBag", status: "soon" },
           { id: "questions", label: "Perguntas", segment: "questions", icon: "MessageSquare", status: "soon" },
           { id: "shipments", label: "Envios", segment: "shipments", icon: "Truck", status: "soon" },
-          { id: "connection", label: "Conexão", segment: "connection", icon: "Plug", status: "soon" },
+          { id: "connection", label: "Conexão", segment: "connection", icon: "Plug", status: "soon", roles: OWNER_OR_ADMIN },
         ],
       },
     ],
@@ -156,4 +162,14 @@ export function getWorldItemPath(world: WorldDefinition, item: WorldNavItem): st
 
 export function getAllWorldItems(world: WorldDefinition): WorldNavItem[] {
   return world.navSections.flatMap((section) => section.items);
+}
+
+export function filterWorldForRole(world: WorldDefinition, role: AdminRole): WorldDefinition {
+  const navSections = world.navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.roles || item.roles.includes(role)),
+    }))
+    .filter((section) => section.items.length > 0);
+  return { ...world, navSections };
 }
