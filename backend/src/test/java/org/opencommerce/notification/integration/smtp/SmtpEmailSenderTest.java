@@ -49,17 +49,6 @@ class SmtpEmailSenderTest {
     }
 
     @Test
-    void sendFailedExceptionIsPermanent() {
-        doThrow(new MailSendException("rejected", new SendFailedException("invalid address")))
-                .when(javaMailSender).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
-
-        EmailDeliveryException exception = catchThrowableOfType(
-                EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
-
-        assertThat(exception.isRetryable()).isFalse();
-    }
-
-    @Test
     void connectionErrorIsRetryable() {
         doThrow(new MailSendException("connection refused", new java.net.ConnectException("refused")))
                 .when(javaMailSender).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));

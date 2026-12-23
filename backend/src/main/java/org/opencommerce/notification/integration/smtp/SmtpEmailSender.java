@@ -4,6 +4,8 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.stream.Stream;
 import org.opencommerce.notification.error.EmailDeliveryException;
 import org.opencommerce.notification.integration.EmailSender;
 import org.opencommerce.notification.integration.OutgoingEmail;
@@ -45,14 +47,23 @@ class SmtpEmailSender implements EmailSender {
         if (exception instanceof MailParseException || exception instanceof MailPreparationException) {
             return true;
         }
-        return exception instanceof MailSendException && rootCause(exception) instanceof SendFailedException;
+        if (!(exception instanceof MailSendException mailSendException)) {
+            return false;
+        }
+        // Spring Mail reports per-message failures only in getMessageExceptions(), with no cause.
+        return Stream.concat(Stream.of(mailSendException), Arrays.stream(mailSendException.getMessageExceptions()))
+                .anyMatch(SmtpEmailSender::hasRejectedRecipient);
     }
 
-    private static Throwable rootCause(Throwable throwable) {
-        Throwable current = throwable;
-        while (current.getCause() != null && current.getCause() != current) {
-            current = current.getCause();
+    /** Only addresses the server rejected ("invalid") are permanent; "validUnsent" (4xx) must be retried. */
+    private static boolean hasRejectedRecipient(Throwable throwable) {
+        for (Throwable current = throwable; current != null; current = current.getCause() == current ? null : current.getCause()) {
+            if (current instanceof SendFailedException sendFailedException
+                    && sendFailedException.getInvalidAddresses() != null
+                    && sendFailedException.getInvalidAddresses().length > 0) {
+                return true;
+            }
         }
-        return current;
+        return false;
     }
 }
