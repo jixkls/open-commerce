@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { loginAsDevOwner } from "../fixtures/adminLogin";
 import { collectApiResponses } from "../fixtures/apiResponses";
-import { adminUrl, storefrontUrl } from "../fixtures/urls";
+import { storefrontUrl } from "../fixtures/urls";
 
 const storeName = "open-commerce";
 
@@ -22,13 +23,13 @@ test("admin shows the store name without console errors", async ({ page }) => {
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
 
-  const metaResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/store/meta");
-  await page.goto(adminUrl);
-  await metaResponse;
+  await loginAsDevOwner(page);
 
   // Network checks come first: when the API fails, the message names the request instead of a missing h1.
   expect(apiResponses.serverErrors(), "API responses with status >= 500").toEqual([]);
   expect(apiResponses.statusesOf("/api/store/meta"), "statuses seen for /api/store/meta").toContain(200);
+  expect(apiResponses.statusesOf("/api/admin/auth/session"), "statuses seen for /api/admin/auth/session").toContain(200);
+  expect(apiResponses.statusesOf("/api/admin/auth/login"), "statuses seen for /api/admin/auth/login").toContain(200);
   await expect(page.locator("h1")).toHaveText(storeName);
   expect(consoleErrors, "console errors").toEqual([]);
 });
