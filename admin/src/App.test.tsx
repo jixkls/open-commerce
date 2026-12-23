@@ -105,6 +105,25 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
   });
 
+  it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
+    stubApiByPath({
+      ...SIGNED_OUT,
+      "POST /api/admin/auth/login": () => Response.json(OWNER),
+    });
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: "//evil.example/x" } }]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
   it("redirectsAuthenticatedVisitorAwayFromLogin", async () => {
     stubApiByPath();
 
