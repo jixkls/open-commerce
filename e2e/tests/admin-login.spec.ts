@@ -34,6 +34,7 @@ test("wrong password shows a generic error", async ({ page }) => {
   const consoleErrors = collectConsoleErrors(page);
 
   await page.goto(`${adminUrl}/login`);
+  await expect(page.getByRole("button", { name: "Entrar" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.getByLabel("E-mail").fill(devOwner.email);
   await page.getByLabel("Senha").fill("definitely-not-the-password");
   await page.getByRole("button", { name: "Entrar" }).click();
