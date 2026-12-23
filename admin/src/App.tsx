@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { useStoreMeta } from "./hooks/useStoreMeta";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
+import { SECTION_PAGES } from "./pages/sectionPages";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
 import { AdminShell } from "./shell/AdminShell";
 import { RouteGuard } from "./shell/RouteGuard";
@@ -63,13 +64,18 @@ export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
             <Route index element={<WorldOverviewPage world={world} />} />
             {getAllWorldItems(world)
               .filter((item) => item.segment !== "")
-              .map((item) => (
-                <Route
-                  key={item.id}
-                  path={item.segment}
-                  element={<SectionPlaceholderPage world={world} item={item} />}
-                />
-              ))}
+              .map((item) => {
+                const SectionPage = SECTION_PAGES[`${world.id}:${item.id}`];
+                return (
+                  <Route
+                    key={item.id}
+                    path={item.segment}
+                    element={
+                      SectionPage ? <SectionPage /> : <SectionPlaceholderPage world={world} item={item} />
+                    }
+                  />
+                );
+              })}
           </Route>
         ))}
 

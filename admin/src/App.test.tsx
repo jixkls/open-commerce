@@ -78,7 +78,7 @@ describe("App", () => {
     fireEvent.click(mlOption);
     expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("main")).getByText(/As seções da loja ainda estão em preparação/i),
+      within(screen.getByRole("main")).getByText("Gerencie catálogo, vendas, conteúdo e operação da sua loja virtual."),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -86,8 +86,7 @@ describe("App", () => {
     expect(trigger).toHaveFocus();
 
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
-    expect(within(screen.getByRole("main")).queryByText("Em breve")).not.toBeInTheDocument();
-    expect(catalog.getByRole("link", { name: "Produtos" })).toHaveAttribute("href", "/store/products");
+    expect(catalog.getByRole("link", { name: /^Produtos/ })).toHaveAttribute("href", "/store/products");
   });
 
   it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {

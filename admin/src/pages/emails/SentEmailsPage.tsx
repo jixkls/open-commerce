@@ -1,0 +1,285 @@
+import { useEffect, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
+import type { components } from "@open-commerce/api-client";
+import { getApi } from "../../lib/api";
+import { EMAIL_STATUS_LABELS, templateLabel } from "./emailLabels";
+import type { EmailStatus } from "./emailLabels";
+
+type EmailLogView = components["schemas"]["EmailLogView"];
+
+const PAGE_SIZE = 20;
+const EMPTY_VALUE = "—";
+
+const dateTimeFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+const buttonClassName =
+  "inline-flex min-h-10 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3.5 py-2 text-[13px] font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50";
+const inputClassName =
+  "min-h-10 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]";
+
+type ListState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; items: EmailLogView[]; totalElements: number };
+
+export function SentEmailsPage() {
+  const [statusFilter, setStatusFilter] = useState<EmailStatus | "">("");
+  const [recipientDraft, setRecipientDraft] = useState("");
+  const [recipientFilter, setRecipientFilter] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
+  const [reloadCount, setReloadCount] = useState(0);
+  const [listState, setListState] = useState<ListState>({ status: "loading" });
+
+  const [testRecipient, setTestRecipient] = useState("");
+  const [testSending, setTestSending] = useState(false);
+  const [testErrorMessage, setTestErrorMessage] = useState<string | null>(null);
+
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [resendErrorMessage, setResendErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getApi()
+      .GET("/api/admin/emails", {
+        params: {
+          query: {
+            status: statusFilter || undefined,
+            recipient: recipientFilter || undefined,
+            page: pageIndex,
+            size: PAGE_SIZE,
+          },
+        },
+      })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setListState(
+          data
+            ? { status: "ready", items: data.items, totalElements: data.totalElements }
+            : { status: "error" },
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setListState({ status: "error" });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statusFilter, recipientFilter, pageIndex, reloadCount]);
+
+  function reloadList() {
+    setListState({ status: "loading" });
+    setReloadCount((current) => current + 1);
+  }
+
+  function changeStatusFilter(value: string) {
+    setStatusFilter(value as EmailStatus | "");
+    setPageIndex(0);
+  }
+
+  function applyRecipientFilter(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    setRecipientFilter(recipientDraft.trim());
+    setPageIndex(0);
+  }
+
+  async function sendTestEmail(event: FormEvent) {
+    event.preventDefault();
+    setTestSending(true);
+    setTestErrorMessage(null);
+    try {
+      const { response } = await getApi().POST("/api/admin/emails/test", {
+        body: { recipient: testRecipient },
+      });
+      if (response.status === 400) {
+        setTestErrorMessage("Informe um e-mail válido.");
+      } else if (!response.ok) {
+        setTestErrorMessage("Não foi possível enviar o e-mail de teste.");
+      } else {
+        setTestRecipient("");
+        reloadList();
+      }
+    } catch {
+      setTestErrorMessage("Não foi possível enviar o e-mail de teste.");
+    } finally {
+      setTestSending(false);
+    }
+  }
+
+  async function resendEmail(emailLogId: string) {
+    setResendingId(emailLogId);
+    setResendErrorMessage(null);
+    try {
+      const { response } = await getApi().POST("/api/admin/emails/{id}/resend", {
+        params: { path: { id: emailLogId } },
+      });
+      if (response.ok) {
+        reloadList();
+      } else {
+        setResendErrorMessage("Não foi possível reenviar o e-mail.");
+      }
+    } catch {
+      setResendErrorMessage("Não foi possível reenviar o e-mail.");
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  const totalPages =
+    listState.status === "ready" ? Math.max(1, Math.ceil(listState.totalElements / PAGE_SIZE)) : 1;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">E-mails enviados</h2>
+
+      <form
+        onSubmit={sendTestEmail}
+        className="flex flex-col gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4"
+      >
+        <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Enviar e-mail de teste</h3>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--ink-tertiary)]">
+            Destinatário
+            <input
+              type="text"
+              value={testRecipient}
+              onChange={(event) => setTestRecipient(event.target.value)}
+              className={inputClassName}
+            />
+          </label>
+          <button type="submit" disabled={testSending} className={buttonClassName}>
+            Enviar
+          </button>
+        </div>
+        {testErrorMessage && (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {testErrorMessage}
+          </p>
+        )}
+      </form>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--ink-tertiary)]">
+          Status
+          <select
+            value={statusFilter}
+            onChange={(event) => changeStatusFilter(event.target.value)}
+            className={inputClassName}
+          >
+            <option value="">Todos</option>
+            {Object.entries(EMAIL_STATUS_LABELS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--ink-tertiary)]">
+          Buscar destinatário
+          <input
+            type="search"
+            value={recipientDraft}
+            onChange={(event) => setRecipientDraft(event.target.value)}
+            onKeyDown={applyRecipientFilter}
+            className={inputClassName}
+          />
+        </label>
+      </div>
+
+      {resendErrorMessage && (
+        <p role="alert" className="text-sm font-medium text-red-700">
+          {resendErrorMessage}
+        </p>
+      )}
+
+      {listState.status === "loading" && (
+        <p className="text-sm text-[var(--ink-secondary)]">Carregando…</p>
+      )}
+
+      {listState.status === "error" && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm font-medium text-red-700">
+            Não foi possível carregar os e-mails.
+          </p>
+          <button type="button" onClick={reloadList} className={buttonClassName}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
+      {listState.status === "ready" && listState.items.length === 0 && (
+        <p className="text-sm text-[var(--ink-secondary)]">Nenhum e-mail enviado ainda.</p>
+      )}
+
+      {listState.status === "ready" && listState.items.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)]">
+          <table className="w-full table-fixed text-left text-sm">
+            <thead className="text-[12px] font-medium text-[var(--ink-tertiary)]">
+              <tr>
+                <th className="px-3 py-2">Data/hora</th>
+                <th className="px-3 py-2">Destinatário</th>
+                <th className="px-3 py-2">Assunto</th>
+                <th className="px-3 py-2">Modelo</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Erro</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody className="text-[var(--ink-primary)]">
+              {listState.items.map((emailLog) => (
+                <tr key={emailLog.id} className="border-t border-[var(--border-hairline)]">
+                  <td className="px-3 py-2">{dateTimeFormat.format(new Date(emailLog.createdAt))}</td>
+                  <td className="truncate px-3 py-2">{emailLog.recipient}</td>
+                  <td className="truncate px-3 py-2">{emailLog.subject ?? EMPTY_VALUE}</td>
+                  <td className="px-3 py-2">{templateLabel(emailLog.template)}</td>
+                  <td className="px-3 py-2">{EMAIL_STATUS_LABELS[emailLog.status]}</td>
+                  <td
+                    className="truncate px-3 py-2"
+                    title={emailLog.errorMessage ?? undefined}
+                  >
+                    {emailLog.errorMessage ?? EMPTY_VALUE}
+                  </td>
+                  <td className="px-3 py-2">
+                    <button
+                      type="button"
+                      disabled={resendingId === emailLog.id}
+                      onClick={() => resendEmail(emailLog.id)}
+                      className={buttonClassName}
+                    >
+                      Reenviar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {listState.status === "ready" && (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={pageIndex === 0}
+            onClick={() => setPageIndex((current) => current - 1)}
+            className={buttonClassName}
+          >
+            Anterior
+          </button>
+          <span className="text-sm text-[var(--ink-secondary)]">
+            Página {pageIndex + 1} de {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={pageIndex + 1 >= totalPages}
+            onClick={() => setPageIndex((current) => current + 1)}
+            className={buttonClassName}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
