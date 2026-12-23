@@ -1,9 +1,6 @@
 package org.opencommerce.identity.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
-public record AdminSessionResponse(
-        @Schema(requiredMode = RequiredMode.REQUIRED, anyOf = AdminUserResponse.class, nullable = true,
-                implementation = Object.class) AdminUserResponse user) {
+public record AdminSessionResponse(@JsonInclude(JsonInclude.Include.NON_NULL) AdminUserResponse user) {
 }

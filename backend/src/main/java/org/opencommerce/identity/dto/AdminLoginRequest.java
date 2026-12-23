@@ -7,4 +7,8 @@ import jakarta.validation.constraints.Size;
 public record AdminLoginRequest(
         @NotBlank @Email @Size(max = 100) String email,
         @NotBlank @Size(max = 200) String password) {
+
+    public AdminLoginRequest {
+        email = email == null ? null : email.strip();
+    }
 }

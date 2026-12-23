@@ -107,13 +107,9 @@
         "type" : "object",
         "properties" : {
           "user" : {
-            "type" : "null",
-            "anyOf" : [ {
-              "$ref" : "#/components/schemas/AdminUserResponse"
-            } ]
+            "$ref" : "#/components/schemas/AdminUserResponse"
           }
-        },
-        "required" : [ "user" ]
+        }
       },
       "AdminUserResponse" : {
         "type" : "object",

@@ -78,7 +78,7 @@ export interface components {
             password: string;
         };
         AdminSessionResponse: {
-            user: null | components["schemas"]["AdminUserResponse"];
+            user?: components["schemas"]["AdminUserResponse"];
         };
         AdminUserResponse: {
             email: string;
