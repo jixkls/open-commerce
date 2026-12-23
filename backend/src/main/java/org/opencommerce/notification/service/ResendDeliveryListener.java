@@ -25,6 +25,10 @@ class ResendDeliveryListener {
         if (newStatus == null) {
             return;
         }
+        if (event.providerEmailId() == null || event.providerEmailId().isBlank()) {
+            log.info("Ignoring Resend event {} without an e-mail id", event.type());
+            return;
+        }
         emailLogRepository.findByProviderId(event.providerEmailId()).ifPresentOrElse(
                 emailLog -> emailLog.applyProviderStatus(newStatus, event.detail()),
                 () -> log.info("Ignoring Resend event {} for unknown e-mail id {}", event.type(),
