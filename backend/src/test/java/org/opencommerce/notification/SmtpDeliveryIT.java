@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Properties;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.testcontainers.containers.GenericContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.NONE)
@@ -33,6 +36,9 @@ class SmtpDeliveryIT {
 
     @Autowired
     GenericContainer<?> mailpitContainer;
+
+    @Autowired
+    JavaMailSender javaMailSender;
 
     @AfterEach
     void tearDown() {
@@ -54,6 +60,16 @@ class SmtpDeliveryIT {
             assertThat(emailLog.getStatus()).isEqualTo(EmailStatus.SENT);
             assertThat(emailLog.getProviderId()).isNull();
         });
+    }
+
+    @Test
+    void smtpTimeoutsFromApplicationYamlAreApplied() {
+        Properties properties = ((JavaMailSenderImpl) javaMailSender).getJavaMailProperties();
+
+        assertThat(properties)
+                .containsEntry("mail.smtp.connectiontimeout", "5000")
+                .containsEntry("mail.smtp.timeout", "10000")
+                .containsEntry("mail.smtp.writetimeout", "10000");
     }
 
     private String mailpitMessages() throws Exception {

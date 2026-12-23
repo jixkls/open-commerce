@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.PropertySource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,6 +41,9 @@ class DevProfileIT {
     @Autowired
     GenericContainer<?> mailpitContainer;
 
+    @Autowired
+    ConfigurableEnvironment environment;
+
     @Test
     void devProfileHealthIsUp() {
         assertThat(mockMvc.get().uri("/actuator/health"))
@@ -46,6 +51,17 @@ class DevProfileIT {
                 .bodyJson()
                 .extractingPath("$.status")
                 .isEqualTo("UP");
+    }
+
+    @Test
+    void devProfileDefinesItsOwnMailHostAndPort() {
+        PropertySource<?> devProfileSource = environment.getPropertySources().stream()
+                .filter(propertySource -> propertySource.getName().contains("application-dev.yml"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(devProfileSource.containsProperty("spring.mail.host")).isTrue();
+        assertThat(devProfileSource.containsProperty("spring.mail.port")).isTrue();
     }
 
     @Test

@@ -13,6 +13,7 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.util.Map;
 import java.util.Properties;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.notification.error.EmailDeliveryException;
@@ -78,6 +79,30 @@ class SmtpEmailSenderTest {
                 EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
 
         assertThat(exception.isRetryable()).isTrue();
+    }
+
+    @Test
+    void smtpPermanentReplyCodeIsPermanent() {
+        EmailDeliveryException exception = sendFailingWithSmtpReplyCode(554);
+
+        assertThat(exception.isRetryable()).isFalse();
+    }
+
+    @Test
+    void smtpTemporaryReplyCodeIsRetryable() {
+        EmailDeliveryException exception = sendFailingWithSmtpReplyCode(451);
+
+        assertThat(exception.isRetryable()).isTrue();
+    }
+
+    private EmailDeliveryException sendFailingWithSmtpReplyCode(int replyCode) {
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        SMTPSendFailedException smtpFailure = new SMTPSendFailedException(
+                "RCPT TO:<x@example.com>", replyCode, "reply " + replyCode, null, null, null, null);
+        doThrow(new MailSendException(Map.of(mimeMessage, smtpFailure)))
+                .when(javaMailSender).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
+
+        return catchThrowableOfType(EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
     }
 
     @Test

@@ -27,9 +27,11 @@ import org.opencommerce.notification.integration.OutgoingEmail;
 import org.opencommerce.notification.mapper.EmailLogMapperImpl;
 import org.opencommerce.notification.repository.EmailLogRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
 
 class DefaultEmailServiceTest {
 
@@ -195,6 +197,57 @@ class DefaultEmailServiceTest {
         assertThat(emailLogView.status()).isEqualTo(EmailStatus.SENT);
         verify(emailLogRepository, times(1)).saveAndFlush(any());
         verify(emailSender).send(any());
+    }
+
+    @Test
+    void unexpectedSenderFailureMarksFailedAndRethrowsRetryable() {
+        when(emailLogRepository.findByIdempotencyKey(KEY)).thenReturn(Optional.empty());
+        when(emailSender.send(any(OutgoingEmail.class))).thenThrow(new RestClientException("socket closed"));
+
+        assertThatThrownBy(() -> defaultEmailService.send(TEMPLATE, RECIPIENT, KEY))
+                .isInstanceOfSatisfying(EmailDeliveryException.class, exception -> {
+                    assertThat(exception.isRetryable()).isTrue();
+                    assertThat(exception.getMessage()).isEqualTo("E-mail delivery failed: socket closed");
+                    assertThat(exception.getCause()).isInstanceOf(RestClientException.class);
+                });
+
+        ArgumentCaptor<EmailLog> saved = ArgumentCaptor.forClass(EmailLog.class);
+        verify(emailLogRepository, times(2)).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(EmailStatus.FAILED);
+        assertThat(saved.getValue().getErrorMessage()).isEqualTo("E-mail delivery failed: socket closed");
+    }
+
+    @Test
+    void lockFailureOnSubjectSaveNeverCallsTheProvider() {
+        when(emailLogRepository.findByIdempotencyKey(KEY)).thenReturn(Optional.empty());
+        when(emailLogRepository.save(any(EmailLog.class)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(EmailLog.class, "id"));
+
+        assertThatThrownBy(() -> defaultEmailService.send(TEMPLATE, RECIPIENT, KEY))
+                .isInstanceOfSatisfying(EmailDeliveryException.class, exception -> {
+                    assertThat(exception.isRetryable()).isTrue();
+                    assertThat(exception.getMessage())
+                            .isEqualTo("Another send with the same idempotency key is in progress");
+                });
+
+        verify(emailSender, never()).send(any());
+    }
+
+    @Test
+    void lockFailureAfterAcceptedSendDoesNotMarkFailed() {
+        when(emailLogRepository.findByIdempotencyKey(KEY)).thenReturn(Optional.empty());
+        when(emailSender.send(any(OutgoingEmail.class))).thenReturn("provider-1");
+        when(emailLogRepository.save(any(EmailLog.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0))
+                .thenThrow(new ObjectOptimisticLockingFailureException(EmailLog.class, "id"));
+
+        assertThatThrownBy(() -> defaultEmailService.send(TEMPLATE, RECIPIENT, KEY))
+                .isInstanceOf(EmailDeliveryException.class);
+
+        ArgumentCaptor<EmailLog> saved = ArgumentCaptor.forClass(EmailLog.class);
+        verify(emailLogRepository, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).noneMatch(emailLog -> emailLog.getStatus() == EmailStatus.FAILED);
+        verify(emailSender, times(1)).send(any());
     }
 
     @Test

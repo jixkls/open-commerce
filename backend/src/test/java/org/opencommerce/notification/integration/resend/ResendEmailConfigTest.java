@@ -35,6 +35,20 @@ class ResendEmailConfigTest {
     }
 
     @Test
+    void invalidBase64WebhookSecretFailsStartupWithoutLeakingTheValue() {
+        String invalidSecret = "whsec_not*base64!";
+        applicationContextRunner
+                .withPropertyValues("opencommerce.email.resend.api-key=re_test",
+                        "opencommerce.email.resend.webhook-secret=" + invalidSecret)
+                .run(context -> {
+                    assertThat(context).hasFailed().getFailure()
+                            .hasStackTraceContaining("Invalid property: opencommerce.email.resend.webhook-secret");
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalStateException.class);
+                    assertThat(context.getStartupFailure().toString()).doesNotContain("not*base64");
+                });
+    }
+
+    @Test
     void createsResendSenderWhenConfigured() {
         applicationContextRunner
                 .withPropertyValues("opencommerce.email.resend.api-key=re_test",
