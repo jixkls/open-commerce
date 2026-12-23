@@ -17,6 +17,7 @@ import org.opencommerce.notification.mapper.EmailLogMapper;
 import org.opencommerce.notification.repository.EmailLogRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -93,16 +94,23 @@ class DefaultEmailService implements EmailService {
         }
         emailLog = update(emailLog, loaded -> loaded.defineSubject(composedEmail.subject()));
 
+        String providerId;
         try {
-            String providerId = emailSender.send(new OutgoingEmail(
+            providerId = emailSender.send(new OutgoingEmail(
                     from, emailLog.getRecipient(), composedEmail.subject(), composedEmail.html(), idempotencyKey));
-            emailLog = update(emailLog, loaded -> loaded.markSent(providerId));
         } catch (EmailDeliveryException exception) {
             emailLog = update(emailLog, loaded -> loaded.markFailed(exception.getMessage()));
             if (exception.isRetryable()) {
                 throw exception;
             }
+            return emailLogMapper.toView(emailLog);
+        } catch (RuntimeException exception) {
+            String message = "E-mail delivery failed: " + exception.getMessage();
+            update(emailLog, loaded -> loaded.markFailed(message));
+            throw new EmailDeliveryException(message, true, exception);
         }
+        // Outside the try/catch: a database failure after the provider accepted the e-mail must not become FAILED.
+        emailLog = update(emailLog, loaded -> loaded.markSent(providerId));
         return emailLogMapper.toView(emailLog);
     }
 
@@ -123,6 +131,11 @@ class DefaultEmailService implements EmailService {
 
     private EmailLog update(EmailLog emailLog, Consumer<EmailLog> change) {
         change.accept(emailLog);
-        return transactionTemplate.execute(status -> emailLogRepository.save(emailLog));
+        try {
+            return transactionTemplate.execute(status -> emailLogRepository.save(emailLog));
+        } catch (OptimisticLockingFailureException exception) {
+            throw new EmailDeliveryException(
+                    "Another send with the same idempotency key is in progress", true, exception);
+        }
     }
 }

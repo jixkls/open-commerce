@@ -6,6 +6,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.stream.Stream;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.opencommerce.notification.error.EmailDeliveryException;
 import org.opencommerce.notification.integration.EmailSender;
 import org.opencommerce.notification.integration.OutgoingEmail;
@@ -52,15 +53,22 @@ class SmtpEmailSender implements EmailSender {
         }
         // Spring Mail reports per-message failures only in getMessageExceptions(), with no cause.
         return Stream.concat(Stream.of(mailSendException), Arrays.stream(mailSendException.getMessageExceptions()))
-                .anyMatch(SmtpEmailSender::hasRejectedRecipient);
+                .anyMatch(SmtpEmailSender::isPermanentSendFailure);
     }
 
-    /** Only addresses the server rejected ("invalid") are permanent; "validUnsent" (4xx) must be retried. */
-    private static boolean hasRejectedRecipient(Throwable throwable) {
+    /**
+     * Permanent: addresses the server rejected ("invalid") or an SMTP 5xx reply. "validUnsent" and 4xx replies
+     * must be retried.
+     */
+    private static boolean isPermanentSendFailure(Throwable throwable) {
         for (Throwable current = throwable; current != null; current = current.getCause() == current ? null : current.getCause()) {
             if (current instanceof SendFailedException sendFailedException
                     && sendFailedException.getInvalidAddresses() != null
                     && sendFailedException.getInvalidAddresses().length > 0) {
+                return true;
+            }
+            if (current instanceof SMTPSendFailedException smtpSendFailedException
+                    && smtpSendFailedException.getReturnCode() >= 500) {
                 return true;
             }
         }
