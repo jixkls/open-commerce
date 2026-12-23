@@ -14,7 +14,7 @@ export function UserMenu() {
   }
 
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="ml-1.5 flex items-center gap-2.5 border-l border-[var(--border-hairline)] pl-4">
       <span className="hidden flex-col text-right leading-tight sm:flex">
         <span className="font-semibold text-[var(--ink-primary)]">{state.user.name}</span>
         <span className="text-xs text-[var(--ink-tertiary)]">{ROLE_LABELS[state.user.role]}</span>
