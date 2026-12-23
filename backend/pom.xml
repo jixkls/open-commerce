@@ -30,8 +30,8 @@
         <querydsl-apt.version>7.8</querydsl-apt.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <springdoc.version>3.3.0</springdoc.version>
-        <aws-sdk.version>2.46.7</aws-sdk.version>
-        <twelvemonkeys.version>3.12.0</twelvemonkeys.version>
+        <aws-sdk.version>2.61.4</aws-sdk.version>
+        <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <bouncycastle.version>1.87</bouncycastle.version>
     </properties>
 
