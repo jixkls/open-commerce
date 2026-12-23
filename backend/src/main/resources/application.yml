@@ -58,6 +58,12 @@ springdoc:
   writer-with-default-pretty-printer: true
 
 opencommerce:
+  admin:
+    bootstrap:
+      # Creates the first OWNER admin at startup, only when no owner exists yet.
+      email: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL:}
+      name: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME:}
+      password: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD:}
   security:
     # No production default on purpose: must be a 32-byte Base64 AES-256 key.
     encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY}

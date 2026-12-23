@@ -1,0 +1,58 @@
+package org.opencommerce.identity.service;
+
+import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.config.AdminBootstrapProperties;
+import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.repository.AdminUserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+public class OwnerBootstrap implements ApplicationRunner {
+
+    static final int MIN_PASSWORD_LENGTH = 12;
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(OwnerBootstrap.class);
+
+    private final AdminUserRepository adminUserRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AdminBootstrapProperties adminBootstrapProperties;
+
+    public OwnerBootstrap(AdminUserRepository adminUserRepository, PasswordEncoder passwordEncoder,
+            AdminBootstrapProperties adminBootstrapProperties) {
+        this.adminUserRepository = adminUserRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.adminBootstrapProperties = adminBootstrapProperties;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments arguments) {
+        if (adminUserRepository.existsByRole(AdminRole.OWNER)) {
+            LOGGER.info("Admin owner already exists; bootstrap configuration ignored");
+            return;
+        }
+        if (isBlank(adminBootstrapProperties.email()) || isBlank(adminBootstrapProperties.name())
+                || isBlank(adminBootstrapProperties.password())) {
+            LOGGER.warn("No admin owner exists. Set OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL, "
+                    + "OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME and OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD to create one.");
+            return;
+        }
+        if (adminBootstrapProperties.password().length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalStateException(
+                    "OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at least " + MIN_PASSWORD_LENGTH + " characters");
+        }
+        adminUserRepository.save(new AdminUser(adminBootstrapProperties.name(), adminBootstrapProperties.email(),
+                passwordEncoder.encode(adminBootstrapProperties.password()), AdminRole.OWNER));
+        LOGGER.info("Admin owner created from bootstrap configuration");
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}
