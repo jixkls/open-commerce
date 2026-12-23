@@ -38,7 +38,7 @@ public class AdminUser extends BaseEntity {
     @Column(name = "role", nullable = false, length = 20)
     private AdminRole role;
 
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "admin_user_module", joinColumns = @JoinColumn(name = "admin_user_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "module", nullable = false, length = 40)
@@ -69,8 +69,12 @@ public class AdminUser extends BaseEntity {
     }
 
     public void replaceGrantedModules(Collection<AdminModule> modules) {
-        this.grantedModules.clear();
-        this.grantedModules.addAll(AdminAccessPolicy.resolveStoredModules(this.role, modules));
+        Set<AdminModule> desired = AdminAccessPolicy.resolveStoredModules(this.role, modules);
+        if (this.grantedModules.equals(desired)) {
+            return;
+        }
+        this.grantedModules.retainAll(desired);
+        this.grantedModules.addAll(desired);
     }
 
     public String getName() {
