@@ -9,6 +9,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -60,6 +62,17 @@ class DevProfileIT {
                 .bodyJson()
                 .extractingPath("$.status")
                 .isEqualTo("UP");
+    }
+
+    @Autowired
+    AdminUserRepository adminUserRepository;
+
+    @Test
+    void devProfileCreatesTheDevelopmentOwner() {
+        assertThat(adminUserRepository.findByEmail("owner@example.com"))
+                .get()
+                .extracting("role")
+                .isEqualTo(AdminRole.OWNER);
     }
 
     @Test

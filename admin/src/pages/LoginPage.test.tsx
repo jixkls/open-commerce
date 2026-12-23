@@ -1,0 +1,71 @@
+import { createApiClient } from "@open-commerce/api-client";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../auth/AuthProvider";
+import { getApi } from "../lib/api";
+import { LoginPage } from "./LoginPage";
+
+vi.mock("../lib/api");
+
+function stubLogin(respond: () => Promise<Response>) {
+  const loginCalls = vi.fn();
+  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+    const request = input as Request;
+    if (request.method === "GET") return Response.json({});
+    loginCalls();
+    return respond();
+  });
+  vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
+  return loginCalls;
+}
+
+async function submitCredentials() {
+  render(
+    <MemoryRouter>
+      <AuthProvider>
+        <LoginPage storeName="Loja Teste" />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+}
+
+describe("LoginPage", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("showsGenericMessageOnInvalidCredentials", async () => {
+    stubLogin(async () => Response.json({ title: "Unauthorized" }, { status: 401 }));
+
+    await submitCredentials();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("E-mail ou senha inválidos.");
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+
+  it.each([403, 400])("showsFailureMessageOnForbiddenOrValidationError (%i)", async (status) => {
+    stubLogin(async () => Response.json({ title: "Error" }, { status }));
+
+    await submitCredentials();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível entrar. Tente novamente.");
+  });
+
+  it("disablesButtonWhileSubmitting", async () => {
+    let finish: (response: Response) => void = () => {};
+    const loginCalls = stubLogin(() => new Promise<Response>((resolve) => (finish = resolve)));
+
+    await submitCredentials();
+
+    const button = await screen.findByRole("button", { name: "Entrando…" });
+    expect(button).toBeDisabled();
+    await waitFor(() => expect(loginCalls).toHaveBeenCalled());
+
+    finish(Response.json({ title: "Unauthorized" }, { status: 401 }));
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+});

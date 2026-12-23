@@ -1,0 +1,82 @@
+package org.opencommerce.identity.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.opencommerce.OpenCommerceApplication;
+import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.shared.persistence.CurrentActorProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testfixture.base.SampleRecord;
+import org.testfixture.base.SampleRecordRepository;
+
+@SpringBootTest(
+        webEnvironment = WebEnvironment.NONE,
+        properties = "spring.flyway.locations=classpath:db/migration,classpath:db/testfixture/base")
+@Import({TestcontainersConfiguration.class, AdminActorProviderIT.FixturePersistenceConfig.class})
+class AdminActorProviderIT {
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {OpenCommerceApplication.class, SampleRecord.class})
+    @EnableJpaRepositories(basePackageClasses = {OpenCommerceApplication.class, SampleRecordRepository.class})
+    static class FixturePersistenceConfig {
+    }
+
+    @Autowired
+    CurrentActorProvider actorProvider;
+
+    @Autowired
+    SampleRecordRepository repository;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+        jdbc.sql("DELETE FROM sample_record_aud").update();
+        jdbc.sql("DELETE FROM audit_revision").update();
+        jdbc.sql("DELETE FROM sample_record").update();
+    }
+
+    @Test
+    void injectedActorProviderIsTheAdminOne() {
+        assertThat(actorProvider).isInstanceOf(AdminActorProvider.class);
+    }
+
+    @Test
+    void revisionRecordsSignedInAdminEmail() {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated("owner@example.com", null, List.of()));
+
+        transactions.executeWithoutResult(status -> repository.saveAndFlush(new SampleRecord("signed")));
+
+        assertThat(revisionAuthors()).containsExactly("owner@example.com");
+    }
+
+    @Test
+    void revisionRecordsSystemWithoutLogin() {
+        transactions.executeWithoutResult(status -> repository.saveAndFlush(new SampleRecord("anonymous")));
+
+        assertThat(revisionAuthors()).containsExactly("system");
+    }
+
+    private List<String> revisionAuthors() {
+        return jdbc.sql("SELECT changed_by FROM audit_revision").query(String.class).list();
+    }
+}

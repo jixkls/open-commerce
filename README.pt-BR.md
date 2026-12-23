@@ -68,6 +68,7 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 - `./mvnw verify` exige o Docker em execução, pois os testes usam Testcontainers.
 - Todas as configurações têm padrão, então não é preciso um `.env`. Para mudar portas, veja [`.env.example`](.env.example).
 - O profile `dev` guarda os padrões locais. Sem ele, o backend exige as variáveis `POSTGRES_*` e falha na inicialização se faltarem.
+- Login do admin em desenvolvimento: `owner@example.com` / `dev-owner-password`, criado só no profile `dev`. Em produção, defina `OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL`, `OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME` e `OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD` (senha com no mínimo 12 caracteres); o dono é criado só se ainda não existir um.
 
 ### Tudo em contêineres
 
@@ -88,7 +89,7 @@ yarn workspace e2e exec playwright install chromium   # uma vez
 yarn workspace e2e test
 ```
 
-Use `STOREFRONT_URL` e `ADMIN_URL` se você mudou as portas. O mesmo smoke test roda no CI (job `E2E · smoke`).
+Use `STOREFRONT_URL` e `ADMIN_URL` se você mudou as portas. O smoke test entra no admin com o dono de desenvolvimento (`ADMIN_EMAIL` e `ADMIN_PASSWORD` substituem o login). O mesmo smoke test roda no CI (job `E2E · smoke`).
 
 ## Documentação
 

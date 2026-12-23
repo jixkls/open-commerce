@@ -1,20 +1,34 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
+import { safeReturnPath } from "./lib/safeReturnPath";
+import { LoginPage } from "./pages/LoginPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
 import { AdminShell } from "./shell/AdminShell";
 import { RouteGuard } from "./shell/RouteGuard";
-import { DEFAULT_WORLDS, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
+import { UserMenu } from "./shell/UserMenu";
+import { DEFAULT_WORLDS, filterWorldForRole, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
 import type { WorldDefinition } from "./worlds/worlds";
 
 export interface AdminAppProps {
   worlds?: readonly WorldDefinition[];
 }
 
-export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
-  const state = useStoreMeta();
+export function AdminApp(props: AdminAppProps) {
+  return (
+    <AuthProvider>
+      <AdminRoutes {...props} />
+    </AuthProvider>
+  );
+}
 
-  if (state.status === "loading") {
+function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
+  const state = useStoreMeta();
+  const { state: authState, reload: reloadAuth } = useAuth();
+  const location = useLocation();
+
+  if (state.status === "loading" || authState.status === "loading") {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[var(--surface-canvas)] p-6 text-sm text-[var(--ink-secondary)]">
         <p>Carregando…</p>
@@ -22,7 +36,7 @@ export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
     );
   }
 
-  if (state.status === "error") {
+  if (state.status === "error" || authState.status === "error") {
     return (
       <main className="flex min-h-screen flex-col items-start justify-center gap-3 bg-[var(--surface-canvas)] p-6 sm:items-center">
         <p role="alert" className="text-sm font-medium text-red-700">
@@ -30,7 +44,10 @@ export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
         </p>
         <button
           type="button"
-          onClick={state.reload}
+          onClick={() => {
+            if (state.status === "error") state.reload();
+            if (authState.status === "error") reloadAuth();
+          }}
           className="inline-flex min-h-10 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3.5 py-2 text-[13px] font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]"
         >
           Tentar novamente
@@ -39,12 +56,39 @@ export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
     );
   }
 
-  const defaultWorld = getDefaultWorld(worlds);
-  const enabledWorlds = worlds.filter((world) => world.enabled);
+  const visibleWorlds =
+    authState.status === "authenticated"
+      ? worlds.map((world) => filterWorldForRole(world, authState.user.role))
+      : worlds;
+  const defaultWorld = getDefaultWorld(visibleWorlds);
+  const enabledWorlds = visibleWorlds.filter((world) => world.enabled);
 
   return (
     <Routes>
-      <Route element={<RouteGuard />}>
+      <Route
+        path="/login"
+        element={
+          authState.status === "authenticated" ? (
+            <Navigate to={safeReturnPath((location.state as { from?: unknown } | null)?.from)} replace />
+          ) : (
+            <LoginPage storeName={state.name} />
+          )
+        }
+      />
+      <Route
+        element={
+          <RouteGuard
+            isAllowed={authState.status === "authenticated"}
+            fallback={
+              <Navigate
+                to="/login"
+                replace
+                state={{ from: location.pathname + location.search }}
+              />
+            }
+          />
+        }
+      >
         <Route index element={<Navigate to={defaultWorld.basePath} replace />} />
 
         {enabledWorlds.map((world) => (
@@ -55,8 +99,9 @@ export function AdminApp({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
               <AdminShell
                 storeName={state.name}
                 currency={state.currency}
-                worlds={worlds}
+                worlds={visibleWorlds}
                 activeWorld={world}
+                userSlot={<UserMenu />}
               />
             }
           >

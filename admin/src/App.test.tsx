@@ -1,18 +1,47 @@
 import { createApiClient } from "@open-commerce/api-client";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { AdminApp } from "./App";
-import { getApi } from "./lib/api";
+import { getApi, SESSION_EXPIRED_EVENT } from "./lib/api";
 import { RouteGuard } from "./shell/RouteGuard";
 import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
-function stubApi(response: Response) {
-  const fetchStub = vi.fn(async () => response);
+const OWNER = { id: "9b2f3c1e-0000-4000-8000-000000000001", name: "Ana Dona", email: "ana@loja.com", role: "OWNER" };
+
+type Responder = (request: Request) => Response;
+type Responders = Record<string, Responder>;
+
+// Answers by "METHOD path"; anything not overridden defaults to a signed-in OWNER.
+function stubApiByPath(overrides: Responders = {}, role = OWNER.role) {
+  const responders: Responders = {
+    "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
+    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role } }),
+    ...overrides,
+  };
+  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+    const request = input as Request;
+    const responder = responders[`${request.method} ${new URL(request.url).pathname}`];
+    return responder ? responder(request) : new Response(null, { status: 404 });
+  });
   vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
   return fetchStub;
+}
+
+function stubApi(storeMeta: Response) {
+  return stubApiByPath({ "GET /api/store/meta": () => storeMeta.clone() });
+}
+
+const SIGNED_OUT: Responders = { "GET /api/admin/auth/session": () => Response.json({}) };
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AdminApp />
+    </MemoryRouter>,
+  );
 }
 
 describe("App", () => {
@@ -31,11 +60,13 @@ describe("App", () => {
   });
 
   it("showsErrorWhenApiFailsAndAllowsRetry", async () => {
-    const fetchStub = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ error: "boom" }, { status: 500 }))
-      .mockResolvedValueOnce(Response.json({ name: "Loja Recuperada", currency: "BRL" }));
-    vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
+    let metaCalls = 0;
+    const fetchStub = stubApiByPath({
+      "GET /api/store/meta": () =>
+        ++metaCalls === 1
+          ? Response.json({ error: "boom" }, { status: 500 })
+          : Response.json({ name: "Loja Recuperada", currency: "BRL" }),
+    });
 
     render(<App />);
 
@@ -45,7 +76,114 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Loja Recuperada" })).toBeInTheDocument();
-    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(metaCalls).toBe(2);
+    expect(fetchStub).toHaveBeenCalledTimes(3);
+  });
+
+  it("anonymousVisitorIsRedirectedToLogin", async () => {
+    stubApiByPath(SIGNED_OUT);
+
+    renderAt("/store");
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "open-commerce" })).toBeInTheDocument();
+    expect(screen.getByText("Entrar no painel")).toBeInTheDocument();
+  });
+
+  it("loginReturnsToRequestedRoute", async () => {
+    stubApiByPath({
+      ...SIGNED_OUT,
+      "POST /api/admin/auth/login": () => Response.json(OWNER),
+    });
+
+    renderAt("/store/products");
+
+    fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
+  });
+
+  it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
+    stubApiByPath({
+      ...SIGNED_OUT,
+      "POST /api/admin/auth/login": () => Response.json(OWNER),
+    });
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: "//evil.example/x" } }]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("redirectsAuthenticatedVisitorAwayFromLogin", async () => {
+    stubApiByPath();
+
+    renderAt("/login");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("userMenuShowsNameRoleAndLogsOut", async () => {
+    stubApiByPath({ "POST /api/admin/auth/logout": () => new Response(null, { status: 204 }) });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
+    expect(screen.getByText("Dono")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it("sessionExpiredEventSendsToLogin", async () => {
+    stubApiByPath();
+
+    renderAt("/store");
+    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByText("Ana Dona")).not.toBeInTheDocument();
+  });
+
+  it("logoutGoesToLoginEvenWhenApiReturns401", async () => {
+    stubApiByPath({
+      "POST /api/admin/auth/logout": () => Response.json({ title: "Unauthorized" }, { status: 401 }),
+    });
+
+    renderAt("/store");
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it("sessionCheckFailureShowsRetryScreen", async () => {
+    let sessionCalls = 0;
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: OWNER }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Não foi possível carregar a loja.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    await waitFor(() => expect(sessionCalls).toBe(2));
   });
 
   it("showsStoreActiveAndMercadoLivreDisabledInChannelDropdown", async () => {
@@ -221,6 +359,25 @@ describe("App", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).not.toBeInTheDocument();
     expect(openButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("operatorOpeningCouponsUrlLandsOnWorldOverview", async () => {
+    stubApiByPath({}, "OPERATOR");
+
+    renderAt("/store/coupons");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("operatorNavigationHasNoCouponsLink", async () => {
+    stubApiByPath({}, "OPERATOR");
+
+    renderAt("/store");
+
+    const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 
   it("blocksProtectedRoutesInRouteGuardWhenNotAllowed", () => {

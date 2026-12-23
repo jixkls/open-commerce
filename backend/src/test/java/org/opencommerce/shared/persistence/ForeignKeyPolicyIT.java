@@ -24,6 +24,9 @@ class ForeignKeyPolicyIT {
                         SELECT constraint_name || ' (' || delete_rule || '/' || update_rule || ')'
                         FROM information_schema.referential_constraints
                         WHERE constraint_schema = current_schema()
+                          -- Sessions are temporary data: Spring Session deletes only the session row
+                          -- and relies on this cascade to remove its attributes.
+                          AND constraint_name <> 'spring_session_attributes_fk'
                           AND (delete_rule IN ('CASCADE', 'SET NULL')
                                OR update_rule IN ('CASCADE', 'SET NULL'))
                         """)
