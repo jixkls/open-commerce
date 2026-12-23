@@ -743,6 +743,7 @@ stateDiagram-v2
 
 - **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
 - **Regras na aplicação:** Último `OWNER` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; bloqueio progressivo após 5 falhas consecutivas.
+- **Nota de implementação:** implementada no F1-1 (migração `V6__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-2 e do F1-3 entram nas migrações deles. `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
 - **Enums:** `role`:
   - `OWNER` — acesso total, incluindo gestão de usuários admin e configurações sensíveis
   - `ADMIN` — gestão completa da loja e operações, exceto gerir contas `OWNER`
@@ -799,6 +800,7 @@ stateDiagram-v2
 | `principal_name` | `varchar` | — | Identificador do usuário autenticado (admin ou cliente), permitindo derrubar sessões dele. |
 
 - **Restrições no banco:** Schema oficial Spring Session JDBC PostgreSQL (`+ SPRING_SESSION_ATTRIBUTES`)
+- **Nota de implementação:** criada na migração `V7__spring_session.sql`, copiada literalmente do schema oficial. `SPRING_SESSION_ATTRIBUTES` mantém a FK com `ON DELETE CASCADE`, exceção à regra de `RESTRICT` (decisão D3): sessão é dado temporário e o Spring Session apaga só a linha da sessão. O `ForeignKeyPolicyIT` isenta apenas `spring_session_attributes_fk`.
 
 
 ---

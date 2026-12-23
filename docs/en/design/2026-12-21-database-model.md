@@ -743,6 +743,7 @@ stateDiagram-v2
 
 - **Database constraints:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
 - **Application rules:** Last active `OWNER` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; progressive lockout after 5 consecutive failures.
+- **Implementation note:** implemented in F1-1 (migration `V6__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-2 and F1-3 columns arrive in their own migrations. `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
 - **Enums:** `role`:
   - `OWNER` — full access, including managing admin users and sensitive settings
   - `ADMIN` — full store management and operations, excluding `OWNER` accounts
@@ -799,6 +800,7 @@ stateDiagram-v2
 | `principal_name` | `varchar` | — | Authenticated principal identifier for session revocation. |
 
 - **Database constraints:** Official Spring Session JDBC PostgreSQL schema (`+ SPRING_SESSION_ATTRIBUTES`)
+- **Implementation note:** created by migration `V7__spring_session.sql`, copied literally from the official schema. `SPRING_SESSION_ATTRIBUTES` keeps its FK with `ON DELETE CASCADE`, an exception to the `RESTRICT` rule (decision D3): sessions are temporary data and Spring Session deletes only the session row. `ForeignKeyPolicyIT` exempts only `spring_session_attributes_fk`.
 
 
 ---
