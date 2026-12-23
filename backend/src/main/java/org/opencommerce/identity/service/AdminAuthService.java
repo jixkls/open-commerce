@@ -1,11 +1,14 @@
 package org.opencommerce.identity.service;
 
 import java.util.Optional;
+import org.opencommerce.identity.LockoutScope;
 import org.opencommerce.identity.dto.AdminLoginRequest;
 import org.opencommerce.identity.dto.AdminUserResponse;
 import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.helper.ClientIpKey;
 import org.opencommerce.identity.mapper.AdminUserMapper;
 import org.opencommerce.identity.repository.AdminUserRepository;
+import org.opencommerce.shared.error.TooManyAttemptsException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -24,18 +27,39 @@ public class AdminAuthService {
     private final AuthenticationManager authenticationManager;
     private final AdminUserRepository adminUserRepository;
     private final AdminUserMapper adminUserMapper;
+    private final LoginAttemptTracker loginAttemptTracker;
 
     public AdminAuthService(AuthenticationManager authenticationManager, AdminUserRepository adminUserRepository,
-            AdminUserMapper adminUserMapper) {
+            AdminUserMapper adminUserMapper, LoginAttemptTracker loginAttemptTracker) {
         this.authenticationManager = authenticationManager;
         this.adminUserRepository = adminUserRepository;
         this.adminUserMapper = adminUserMapper;
+        this.loginAttemptTracker = loginAttemptTracker;
     }
 
-    public Authentication authenticate(AdminLoginRequest request) {
+    public Authentication authenticate(AdminLoginRequest request, String clientIp) {
+        String email = AdminUser.normalizeEmail(request.email());
+        String clientIpKey = ClientIpKey.of(clientIp);
+        loginAttemptTracker.registerAttempt(LockoutScope.ADMIN_IP, clientIpKey);
         try {
-            return authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
-                    AdminUser.normalizeEmail(request.email()), request.password()));
+            loginAttemptTracker.registerAttempt(LockoutScope.ADMIN_EMAIL, email);
+        } catch (TooManyAttemptsException emailLocked) {
+            // No password was checked: counting it would let a locked account lock everyone behind the same IP.
+            loginAttemptTracker.undoAttempt(LockoutScope.ADMIN_IP, clientIpKey);
+            throw emailLocked;
+        }
+
+        Authentication authentication = checkCredentials(email, request.password());
+
+        loginAttemptTracker.clear(LockoutScope.ADMIN_EMAIL, email);
+        loginAttemptTracker.undoAttempt(LockoutScope.ADMIN_IP, clientIpKey);
+        return authentication;
+    }
+
+    private Authentication checkCredentials(String email, String password) {
+        try {
+            return authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(email, password));
         } catch (InternalAuthenticationServiceException infrastructureFailure) {
             // Not a credential problem (e.g. database down while loading the user): must surface as a 500.
             throw new IllegalStateException("Admin authentication failed unexpectedly", infrastructureFailure);

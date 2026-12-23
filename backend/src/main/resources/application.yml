@@ -36,7 +36,9 @@ spring:
         check-interval: 1m
 
 server:
-  forward-headers-strategy: framework
+  # Not "framework": that filter takes the leftmost X-Forwarded-For value, which the client writes. Tomcat's
+  # RemoteIpValve reads right to left and only trusts proxies on private ranges.
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:
