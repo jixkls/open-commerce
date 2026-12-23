@@ -2,15 +2,12 @@ package org.opencommerce.identity.service;
 
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-@ConditionalOnWebApplication(type = Type.SERVLET)
 @Service
 public class AdminUserDetailsService implements UserDetailsService {
 
