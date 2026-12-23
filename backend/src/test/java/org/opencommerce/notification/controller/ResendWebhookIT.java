@@ -162,6 +162,25 @@ class ResendWebhookIT {
     }
 
     @Test
+    void eventWithoutEmailIdDoesNotTouchSmtpRecords() {
+        EmailLog smtpEmailLog = new EmailLog("bob@example.com", "TEST", "test:" + UUID.randomUUID());
+        smtpEmailLog.markSent(null);
+        UUID smtpEmailLogId = emailLogRepository.save(smtpEmailLog).getId();
+        String body = "{\"type\":\"email.bounced\",\"data\":{\"bounce\":{\"message\":\"No id\"}}}";
+
+        assertThat(post(UUID.randomUUID().toString(), body)).hasStatusOk();
+
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            EmailLog unchangedSmtp = emailLogRepository.findById(smtpEmailLogId).orElseThrow();
+            assertThat(unchangedSmtp.getStatus()).isEqualTo(EmailStatus.SENT);
+            assertThat(unchangedSmtp.getErrorMessage()).isNull();
+            EmailLog unchangedResend = emailLogRepository.findById(emailLogId).orElseThrow();
+            assertThat(unchangedResend.getStatus()).isEqualTo(EmailStatus.SENT);
+            assertThat(unchangedResend.getErrorMessage()).isNull();
+        });
+    }
+
+    @Test
     void signatureIsCheckedOverRawBody() {
         String body = "{\n  \"type\": \"email.bounced\",\n  \"data\": {\n    \"email_id\": \"" + PROVIDER_ID
                 + "\",\n    \"bounce\": { \"message\": \"Caixa de ação cheia\" }\n  }\n}\n";
