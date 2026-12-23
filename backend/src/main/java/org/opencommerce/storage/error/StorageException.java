@@ -3,13 +3,13 @@ package org.opencommerce.storage.error;
 /**
  * Thrown when reading from, writing to, or deleting from the underlying storage backend fails.
  */
-public class ImageStorageException extends RuntimeException {
+public class StorageException extends RuntimeException {
 
-    public ImageStorageException(String message) {
+    public StorageException(String message) {
         super(message);
     }
 
-    public ImageStorageException(String message, Throwable cause) {
+    public StorageException(String message, Throwable cause) {
         super(message, cause);
     }
 }

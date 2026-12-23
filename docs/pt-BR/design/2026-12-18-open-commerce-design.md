@@ -287,8 +287,9 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - Uma rota dedicada a agentes ou crawlers fica para o futuro (§2), mas os dados estruturados já servem a buscadores e agentes desde o início.
 
 ### 8.5 Armazenamento de arquivos **[decisão: R2]**
-- A interface `StorageService` tem duas implementações: `local` (disco, servido pelo backend em `/media`, para desenvolvimento) e `s3` (R2 em produção; funciona com qualquer serviço compatível com S3).
-- Há dois espaços. O **público** guarda imagens de produto, banner e blog, servidas pelo subdomínio da CDN, ex.: `img.<dominio>`. O **privado** guarda XML, DANFE e comprovantes de devolução, acessíveis só por URL assinada e temporária.
+- A porta de infraestrutura `ObjectStorage` tem duas implementações: `local` (disco, servido pelo backend em `/media`, para desenvolvimento) e `s3` (R2 em produção; funciona com qualquer serviço compatível com S3).
+- Há dois espaços. O **público** guarda mídia pública (imagens de produto, banner e blog e, futuramente, vídeos), servida pelo subdomínio da CDN, ex.: `img.<dominio>`. O **privado** guarda XML, DANFE e comprovantes de devolução, acessíveis só por URL assinada e temporária.
+- **Processamento de mídia:** a persistência (`ObjectStorage`) fica separada dos pipelines de processamento e upload (`MediaProcessor` + `MediaAssetUploader`), para que novos tipos de mídia (como vídeo) entrem como novos pipelines sem alterar o fluxo de imagens.
 - **Imagens:** no upload, o backend valida o tipo real do arquivo e o tamanho, **re-encoda** a imagem (o que remove metadados EXIF e neutraliza arquivos maliciosos) e gera os tamanhos `thumb`, `card` e `zoom`. A biblioteca e o formato de saída ficam **[a cargo do builder]**, com a condição de não exigir serviço externo pago.
 - Testes de integração do adaptador S3 usam um emulador S3 em container (Testcontainers). Evitar o MinIO, que não publica mais imagens oficiais desde out/2025.
 

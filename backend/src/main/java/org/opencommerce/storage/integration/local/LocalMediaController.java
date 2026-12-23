@@ -12,15 +12,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Hidden
 @RestController
-@ConditionalOnBean(LocalStorageService.class)
+@ConditionalOnBean(LocalObjectStorage.class)
 class LocalMediaController {
 
     private static final String IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
-    private final LocalStorageService storageService;
+    private final LocalObjectStorage objectStorage;
 
-    LocalMediaController(LocalStorageService storageService) {
-        this.storageService = storageService;
+    LocalMediaController(LocalObjectStorage objectStorage) {
+        this.objectStorage = objectStorage;
     }
 
     @GetMapping("/media/{*key}")
@@ -28,7 +28,7 @@ class LocalMediaController {
         String normalizedKey = key.startsWith("/") ? key.substring(1) : key;
         Optional<byte[]> content;
         try {
-            content = storageService.readPublic(normalizedKey);
+            content = objectStorage.readPublic(normalizedKey);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.notFound().build();
         }

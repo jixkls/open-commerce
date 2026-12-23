@@ -1,7 +1,7 @@
 package org.opencommerce.storage.integration.s3;
 
 import java.net.URI;
-import org.opencommerce.storage.StorageService;
+import org.opencommerce.storage.ObjectStorage;
 import org.opencommerce.storage.config.StorageProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -38,9 +38,9 @@ class S3StorageConfig {
     }
 
     @Bean
-    StorageService s3StorageService(S3Client s3Client, StorageProperties properties) {
+    ObjectStorage s3ObjectStorage(S3Client s3Client, StorageProperties properties) {
         StorageProperties.S3 s3 = properties.s3();
-        return new S3StorageService(s3Client, s3.bucket(), s3.publicBaseUrl());
+        return new S3ObjectStorage(s3Client, s3.bucket(), s3.publicBaseUrl());
     }
 
     private static void requireNonBlank(String value, String propertyName) {

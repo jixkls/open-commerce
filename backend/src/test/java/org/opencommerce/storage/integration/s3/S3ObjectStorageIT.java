@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.storage.ImageUploadService;
-import org.opencommerce.storage.StorageService;
+import org.opencommerce.storage.ObjectStorage;
 import org.opencommerce.storage.StorageTestFixtures;
 import org.opencommerce.storage.dto.ImageVariant;
 import org.opencommerce.storage.dto.StoredImage;
@@ -27,7 +27,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 @SpringBootTest(webEnvironment = WebEnvironment.MOCK)
 @Import(TestcontainersConfiguration.class)
-class S3StorageServiceIT {
+class S3ObjectStorageIT {
 
     private static final String BUCKET = "open-commerce-media";
 
@@ -60,15 +60,15 @@ class S3StorageServiceIT {
     ImageUploadService imageUploadService;
 
     @Autowired
-    StorageService storageService;
+    ObjectStorage objectStorage;
 
     @Autowired
     S3Client s3Client;
 
     @Test
     void storesPublicVariantsInS3WithoutExifAndDeletesAllThree() throws Exception {
-        assertThat(storageService).isInstanceOf(S3StorageService.class);
-        assertThat(applicationContext.containsBean("localStorageService")).isFalse();
+        assertThat(objectStorage).isInstanceOf(S3ObjectStorage.class);
+        assertThat(applicationContext.containsBean("localObjectStorage")).isFalse();
         assertThat(applicationContext.containsBean("localMediaController")).isFalse();
 
         byte[] raw = StorageTestFixtures.jpegWithFakeExif(400, 300, "S3-EXIF-SECRET");
@@ -81,7 +81,7 @@ class S3StorageServiceIT {
 
         for (ImageVariant variant : ImageVariant.values()) {
             String key = variant.keyFor(stored.storageKey());
-            assertThat(storageService.existsPublic(key)).isTrue();
+            assertThat(objectStorage.existsPublic(key)).isTrue();
 
             ResponseBytes<GetObjectResponse> response = s3Client.getObjectAsBytes(
                     GetObjectRequest.builder().bucket(BUCKET).key(key).build());
@@ -96,7 +96,7 @@ class S3StorageServiceIT {
         imageUploadService.delete(stored.storageKey());
 
         for (ImageVariant variant : ImageVariant.values()) {
-            assertThat(storageService.existsPublic(variant.keyFor(stored.storageKey()))).isFalse();
+            assertThat(objectStorage.existsPublic(variant.keyFor(stored.storageKey()))).isFalse();
         }
     }
 }

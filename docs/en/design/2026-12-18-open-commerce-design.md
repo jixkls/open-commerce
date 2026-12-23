@@ -287,8 +287,9 @@ No history record may disappear. When an order's status changes, the previous on
 - A route dedicated to agents or crawlers is left for the future (§2), but the structured data already serves search engines and agents from the start.
 
 ### 8.5 File storage **[decision: R2]**
-- The `StorageService` interface has two implementations: `local` (disk, served by the backend at `/media`, for development) and `s3` (R2 in production; works with any S3-compatible service).
-- There are two spaces. The **public** one holds product, banner and blog images, served from the CDN subdomain, e.g. `img.<dominio>`. The **private** one holds XML, DANFE and return proofs, accessible only through a signed, temporary URL.
+- The `ObjectStorage` infrastructure port has two implementations: `local` (disk, served by the backend at `/media`, for development) and `s3` (R2 in production; works with any S3-compatible service).
+- There are two spaces. The **public** one holds public media (product, banner and blog images and, later, videos), served from the CDN subdomain, e.g. `img.<dominio>`. The **private** one holds XML, DANFE and return proofs, accessible only through a signed, temporary URL.
+- **Media processing:** persistence (`ObjectStorage`) is separated from processing and upload pipelines (`MediaProcessor` + `MediaAssetUploader`), so new media types (such as video) plug in as new pipelines without changing the image upload flow.
 - **Images:** on upload, the backend validates the file's real type and size, **re-encodes** the image (which removes EXIF metadata and neutralizes malicious files) and generates the `thumb`, `card` and `zoom` sizes. The library and output format are **[left to the builder]**, on the condition that no paid external service is required.
 - Integration tests of the S3 adapter use an S3 emulator in a container (Testcontainers). Avoid MinIO, which no longer publishes official images since Oct/2025.
 
