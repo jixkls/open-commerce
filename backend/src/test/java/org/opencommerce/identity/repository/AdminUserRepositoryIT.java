@@ -3,6 +3,8 @@ package org.opencommerce.identity.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminRole;
@@ -24,6 +26,12 @@ class AdminUserRepositoryIT {
 
     @Autowired
     JdbcClient jdbc;
+
+    @BeforeEach
+    @AfterEach
+    void cleanAdminUsers() {
+        adminUserRepository.deleteAll();
+    }
 
     @Test
     void savesAndFindsByNormalizedEmail() {
@@ -57,6 +65,8 @@ class AdminUserRepositoryIT {
 
     @Test
     void existsByRoleSeesInactiveOwner() {
+        assertThat(adminUserRepository.existsByRole(AdminRole.OWNER)).isFalse();
+
         AdminUser owner = adminUserRepository.saveAndFlush(
                 new AdminUser("Inactive Owner", "inactive-owner@example.com", "hash", AdminRole.OWNER));
         jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", owner.getId()).update();
