@@ -1,0 +1,3 @@
+# The ruleset on main requires approval from a code owner, so only @jixkls can approve pull requests there.
+# On develop the approval can come from any reviewer with write access.
+* @jixkls

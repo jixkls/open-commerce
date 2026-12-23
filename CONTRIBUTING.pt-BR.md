@@ -75,6 +75,7 @@ Mudanças só de documentação seguem o mesmo padrão, com o tipo da branch em 
 ## Pull Requests
 
 - Todo PR precisa ser **aprovado por pelo menos um revisor** e estar com o CI verde.
+- Na `main`, essa aprovação precisa ser do mantenedor (@jixkls), o code owner em `.github/CODEOWNERS`.
 - Todo PR deve conter (o template já traz as seções):
   - **Title:** no mesmo formato dos commits, em inglês.
   - **Context:** o problema ou o card que motivou a mudança.
