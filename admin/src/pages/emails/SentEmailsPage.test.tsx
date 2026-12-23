@@ -211,4 +211,70 @@ describe("SentEmailsPage", () => {
     expect(searchParams.get("page")).toBe("1");
     expect(searchParams.get("size")).toBe("20");
   });
+
+  it("confirmsResendWithReturnedStatusAndClearsItOnNextAction", async () => {
+    useFetch((request) =>
+      request.method === "POST"
+        ? Response.json(emailLog({ id: "email-2", status: "SENT" }), { status: 201 })
+        : page([emailLog({ status: "FAILED", errorMessage: "boom" })]),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("Falhou");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "FAILED" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Reenvio registrado: Enviado.");
+
+    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "novo@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText("E-mail de teste registrado: Enviado.")).toBeInTheDocument();
+    expect(screen.queryByText("Reenvio registrado: Enviado.")).not.toBeInTheDocument();
+  });
+
+  it("confirmsTestSendWithReturnedStatus", async () => {
+    useFetch((request) =>
+      request.method === "POST" ? Response.json(emailLog(), { status: 201 }) : page([emailLog()]),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "novo@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("E-mail de teste registrado: Enviado.");
+  });
+
+  it("recipientAndSubjectCellsCarryFullTextInTitle", async () => {
+    useFetch(() => page([emailLog({ recipient: "longo@example.com", subject: "Assunto completo" })]));
+
+    render(<SentEmailsPage />);
+
+    expect(await screen.findByTitle("longo@example.com")).toHaveClass("truncate");
+    expect(screen.getByTitle("Assunto completo")).toHaveClass("truncate");
+  });
+
+  it("showsLoadingInsteadOfStaleRowsWhenFilterChanges", async () => {
+    let releaseFilteredList: (response: Response) => void = () => {};
+    let requestCount = 0;
+    useFetch(() =>
+      ++requestCount === 1
+        ? page([emailLog()])
+        : new Promise<Response>((resolve) => {
+            releaseFilteredList = resolve;
+          }),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "FAILED" } });
+
+    expect(screen.getByText("Carregando…")).toBeInTheDocument();
+    expect(screen.queryByText("cliente@example.com")).not.toBeInTheDocument();
+    await waitFor(() => expect(requestCount).toBe(2));
+    releaseFilteredList(page([]));
+    expect(await screen.findByText("Nenhum e-mail enviado ainda.")).toBeInTheDocument();
+  });
 });
