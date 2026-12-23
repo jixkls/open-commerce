@@ -53,6 +53,7 @@ class AdminSessionCookieIT {
     @AfterEach
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
+        jdbc.sql("DELETE FROM login_lockout").update();
         adminUserRepository.deleteAll();
     }
 

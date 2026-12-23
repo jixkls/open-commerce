@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.NotFoundException;
+import org.opencommerce.shared.error.TooManyAttemptsException;
+import java.time.Duration;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
@@ -11,12 +13,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -59,6 +63,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/authentication")
         void authentication() {
             throw new InsufficientAuthenticationException("internal reason");
+        }
+
+        @GetMapping("/test/too-many-attempts/{retryAfterMillis}")
+        void tooManyAttempts(@PathVariable long retryAfterMillis) {
+            throw new TooManyAttemptsException(Duration.ofMillis(retryAfterMillis));
         }
 
         @GetMapping("/test/unexpected")
@@ -166,6 +175,28 @@ class GlobalExceptionHandlerTest {
     @Test
     void otherAuthenticationErrorReturns401Unauthorized() {
         assertProblem("/test/authentication", 401, "unauthorized", "Authentication is required");
+    }
+
+    @Test
+    void tooManyAttemptsReturns429ProblemDetail() {
+        assertProblem("/test/too-many-attempts/60000", 429, "too-many-attempts",
+                "Too many attempts. Try again later.");
+        assertThat(mockMvc.get().uri("/test/too-many-attempts/60000"))
+                .bodyJson().extractingPath("$.title").isEqualTo("Too many attempts");
+    }
+
+    @Test
+    void retryAfterIsInWholeSecondsRoundedUpAndAtLeastOne() {
+        assertRetryAfter(60_000, "60");
+        assertRetryAfter(59_001, "60");
+        assertRetryAfter(1, "1");
+        assertRetryAfter(0, "1");
+    }
+
+    private void assertRetryAfter(long retryAfterMillis, String expectedSeconds) {
+        assertThat(mockMvc.get().uri("/test/too-many-attempts/" + retryAfterMillis))
+                .hasStatus(429)
+                .hasHeader(HttpHeaders.RETRY_AFTER, expectedSeconds);
     }
 
     private void assertProblem(String uri, int status, String type, String detail) {
