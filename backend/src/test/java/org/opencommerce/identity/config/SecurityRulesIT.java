@@ -6,13 +6,17 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.CanManageUsers;
 import org.opencommerce.identity.OwnerOrAdmin;
+import org.opencommerce.identity.RequireModule;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,6 +51,18 @@ class SecurityRulesIT {
             return "ok";
         }
 
+        @CanManageUsers
+        @GetMapping("/api/admin/test/users")
+        String users() {
+            return "ok";
+        }
+
+        @RequireModule(AdminModule.COUPONS)
+        @GetMapping("/api/admin/test/coupons")
+        String coupons() {
+            return "ok";
+        }
+
         @PostMapping("/api/webhooks/test")
         String webhook() {
             return "ok";
@@ -76,13 +92,20 @@ class SecurityRulesIT {
     }
 
     @Test
-    void operatorReachesUnrestrictedAdminRoute() {
+    void managerAndOperatorReachUnrestrictedAdminRoute() {
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(user("m@example.com").roles("MANAGER")))
+                .hasStatusOk();
         assertThat(mockMvc.get().uri("/api/admin/test/any").with(user("op@example.com").roles("OPERATOR")))
                 .hasStatusOk();
     }
 
     @Test
-    void operatorIsForbiddenFromOwnerOrAdminRoute() {
+    void managerAndOperatorAreForbiddenFromOwnerOrAdminRoute() {
+        assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("m@example.com").roles("MANAGER")))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
         assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("op@example.com").roles("OPERATOR")))
                 .hasStatus(403)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
@@ -96,6 +119,39 @@ class SecurityRulesIT {
                 .hasStatusOk();
         assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("o@example.com").roles("OWNER")))
                 .hasStatusOk();
+    }
+
+    @Test
+    void canManageUsersAllowsOwnerAdminManagerAndDeniesOperator() {
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("o@example.com").roles("OWNER")))
+                .hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("a@example.com").roles("ADMIN")))
+                .hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("m@example.com").roles("MANAGER")))
+                .hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("op@example.com").roles("OPERATOR")))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+    }
+
+    @Test
+    void requireModuleChecksGrantedModuleAuthority() {
+        assertThat(mockMvc.get().uri("/api/admin/test/coupons")
+                .with(user("m@example.com").authorities(
+                        new SimpleGrantedAuthority("ROLE_MANAGER"),
+                        new SimpleGrantedAuthority(AdminModule.COUPONS.authority()))))
+                .hasStatusOk();
+
+        assertThat(mockMvc.get().uri("/api/admin/test/coupons")
+                .with(user("m@example.com").authorities(
+                        new SimpleGrantedAuthority("ROLE_MANAGER"),
+                        new SimpleGrantedAuthority(AdminModule.CATALOG.authority()))))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
     }
 
     @Test

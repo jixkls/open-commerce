@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
@@ -35,6 +37,7 @@ class AdminAuthIT {
     private static final String CSRF_HEADER = "X-XSRF-TOKEN";
     private static final String OWNER_EMAIL = "owner@example.com";
     private static final String OWNER_PASSWORD = "correct-horse-battery";
+    private static final String MANAGER_EMAIL = "manager@example.com";
     private static final String INACTIVE_EMAIL = "inactive@example.com";
     private static final String PROBLEM_PREFIX = "https://open-commerce.dev/problems/";
 
@@ -55,6 +58,8 @@ class AdminAuthIT {
         cleanUp();
         String passwordHash = passwordEncoder.encode(OWNER_PASSWORD);
         adminUserRepository.saveAndFlush(new AdminUser("Owner", OWNER_EMAIL, passwordHash, AdminRole.OWNER));
+        adminUserRepository.saveAndFlush(new AdminUser("Manager", MANAGER_EMAIL, passwordHash, AdminRole.MANAGER,
+                Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
         AdminUser inactiveUser = adminUserRepository.saveAndFlush(
                 new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
         jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
@@ -82,13 +87,35 @@ class AdminAuthIT {
         assertThat(result).bodyJson().extractingPath("$.email").isEqualTo(OWNER_EMAIL);
         assertThat(result).bodyJson().extractingPath("$.name").isEqualTo("Owner");
         assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("OWNER");
+        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
+                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
         assertThat(result).bodyText().doesNotContain("password");
 
         Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
                 .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(OWNER_EMAIL);
+        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
+                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
         assertThat(jdbc.sql("SELECT principal_name FROM spring_session").query(String.class).list())
                 .containsExactly(OWNER_EMAIL);
+    }
+
+    @Test
+    void loginWithManagerReturnsOnlyGrantedModules() {
+        MvcTestResult result = login(MANAGER_EMAIL, OWNER_PASSWORD, null);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("MANAGER");
+        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS");
+
+        Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
+        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS");
     }
 
     @Test

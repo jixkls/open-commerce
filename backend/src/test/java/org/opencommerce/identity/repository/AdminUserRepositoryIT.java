@@ -3,10 +3,12 @@ package org.opencommerce.identity.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.entity.AdminUser;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,52 @@ class AdminUserRepositoryIT {
         assertThat(found.getEmail()).isEqualTo("owner@example.com");
         assertThat(found.getRole()).isEqualTo(AdminRole.OWNER);
         assertThat(found.isActive()).isTrue();
+    }
+
+    @Test
+    void persistsGrantedModulesForManagerAndOperatorOnly() {
+        AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
+                "Manager", "manager@example.com", "hash", AdminRole.MANAGER,
+                Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
+        AdminUser operator = adminUserRepository.saveAndFlush(new AdminUser(
+                "Operator", "operator@example.com", "hash", AdminRole.OPERATOR,
+                Set.of(AdminModule.ORDERS)));
+        AdminUser admin = adminUserRepository.saveAndFlush(new AdminUser(
+                "Admin", "admin@example.com", "hash", AdminRole.ADMIN,
+                Set.of(AdminModule.COUPONS)));
+
+        AdminUser reloadedManager = adminUserRepository.findByEmail(manager.getEmail()).orElseThrow();
+        AdminUser reloadedOperator = adminUserRepository.findByEmail(operator.getEmail()).orElseThrow();
+        AdminUser reloadedAdmin = adminUserRepository.findByEmail(admin.getEmail()).orElseThrow();
+
+        assertThat(reloadedManager.getGrantedModules())
+                .containsExactlyInAnyOrder(AdminModule.CATALOG, AdminModule.ORDERS);
+        assertThat(reloadedManager.effectiveModules())
+                .containsExactlyInAnyOrder(AdminModule.CATALOG, AdminModule.ORDERS);
+        assertThat(reloadedOperator.getGrantedModules()).containsExactlyInAnyOrder(AdminModule.ORDERS);
+        assertThat(reloadedAdmin.getGrantedModules()).isEmpty();
+        assertThat(reloadedAdmin.effectiveModules()).containsExactlyInAnyOrder(AdminModule.values());
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_user_module WHERE admin_user_id = :id")
+                .param("id", admin.getId()).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void rejectsInvalidModuleDuplicateModuleAndDirectDelete() {
+        AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
+                "Manager", "manager@example.com", "hash", AdminRole.MANAGER,
+                Set.of(AdminModule.CATALOG)));
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO admin_user_module (admin_user_id, module) VALUES (:id, 'INVALID_MODULE')
+                        """).param("id", manager.getId()).update())
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO admin_user_module (admin_user_id, module) VALUES (:id, 'CATALOG')
+                        """).param("id", manager.getId()).update())
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM admin_user WHERE id = :id")
+                .param("id", manager.getId()).update())
+                .isInstanceOf(DataAccessException.class);
     }
 
     @Test
