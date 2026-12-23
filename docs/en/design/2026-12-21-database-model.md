@@ -716,11 +716,11 @@ stateDiagram-v2
 - **Application rules:** Email content is not stored (the row is a log of the send). Manual resend rebuilds the email from current data through the `template`'s composer and inserts a new row preserving the original, with `idempotency_key` `<original>:resend:<n>` (the original counts as attempt 1). Webhook status never goes back: `QUEUED` < `SENT` < `DELIVERED` < (`BOUNCED` | `COMPLAINED` | `FAILED`).
 - **Enums:** `status`:
   - `QUEUED` — queued locally before calling the email provider
-  - `SENT` — accepted by Resend for dispatch
+  - `SENT` — accepted by the provider for dispatch (Resend API or SMTP server)
   - `DELIVERED` — delivery confirmed by recipient mail server via webhook
   - `BOUNCED` — rejected permanently or temporarily by recipient mail server
   - `COMPLAINED` — marked as spam / complaint by the recipient (reported via Resend webhook)
-  - `FAILED` — integration error before provider acceptance
+  - `FAILED` — composing or sending the email failed, or Resend's webhook later reported a failure
 
 ### Identity & Audit (`identity`)
 

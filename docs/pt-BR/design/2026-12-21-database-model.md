@@ -716,11 +716,11 @@ stateDiagram-v2
 - **Regras na aplicação:** O conteúdo do e-mail não é gravado (o registro é um log do envio). Reenvio manual remonta o e-mail com os dados atuais pelo montador do `template` e gera novo registro preservando o anterior, com `idempotency_key` `<original>:resend:<n>` (o original conta como tentativa 1). O status vindo do webhook nunca volta: `QUEUED` < `SENT` < `DELIVERED` < (`BOUNCED` | `COMPLAINED` | `FAILED`).
 - **Enums:** `status`:
   - `QUEUED` — enfileirado localmente antes da chamada ao provedor
-  - `SENT` — aceito pela API do Resend para envio
+  - `SENT` — aceito pelo provedor para envio (API do Resend ou servidor SMTP)
   - `DELIVERED` — entrega confirmada ao servidor do destinatário via webhook
   - `BOUNCED` — devolvido/rejeitado permanentemente ou temporariamente pelo servidor de destino
   - `COMPLAINED` — marcado como spam/reclamação pelo destinatário (notificado via webhook do Resend)
-  - `FAILED` — erro de envio na integração antes da aceitação pelo provedor
+  - `FAILED` — falha ao montar ou enviar o e-mail, ou falha reportada depois pelo webhook do Resend
 
 ### Identidade e Auditoria (`identity`)
 
