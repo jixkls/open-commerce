@@ -73,27 +73,27 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         EmailLogPage: {
-            items?: components["schemas"]["EmailLogView"][];
+            items: components["schemas"]["EmailLogView"][];
             /** Format: int32 */
-            page?: number;
+            page: number;
             /** Format: int32 */
-            size?: number;
+            size: number;
             /** Format: int64 */
-            totalElements?: number;
+            totalElements: number;
         };
         EmailLogView: {
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
             errorMessage?: string;
             /** Format: uuid */
-            id?: string;
-            recipient?: string;
+            id: string;
+            recipient: string;
             /** @enum {string} */
-            status?: "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "COMPLAINED" | "FAILED";
+            status: "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "COMPLAINED" | "FAILED";
             subject?: string;
-            template?: string;
+            template: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt: string;
         };
         StoreMetaResponse: {
             currency: string;
@@ -132,7 +132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailLogPage"];
+                    "application/json": components["schemas"]["EmailLogPage"];
                 };
             };
         };
@@ -156,7 +156,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailLogView"];
+                    "application/json": components["schemas"]["EmailLogView"];
                 };
             };
         };
@@ -178,7 +178,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailLogView"];
+                    "application/json": components["schemas"]["EmailLogView"];
                 };
             };
         };

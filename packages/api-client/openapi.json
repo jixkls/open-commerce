@@ -48,7 +48,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/EmailLogPage"
                 }
@@ -76,7 +76,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/EmailLogView"
                 }
@@ -103,7 +103,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/EmailLogView"
                 }
@@ -157,7 +157,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "items", "page", "size", "totalElements" ]
       },
       "EmailLogView" : {
         "type" : "object",
@@ -190,7 +191,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "createdAt", "id", "recipient", "status", "template", "updatedAt" ]
       },
       "StoreMetaResponse" : {
         "type" : "object",

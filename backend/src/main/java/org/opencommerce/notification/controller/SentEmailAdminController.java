@@ -8,6 +8,7 @@ import org.opencommerce.notification.dto.EmailStatus;
 import org.opencommerce.notification.dto.TestEmailRequest;
 import org.opencommerce.notification.service.SentEmailAdminService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,7 +28,7 @@ public class SentEmailAdminController {
         this.sentEmailAdminService = sentEmailAdminService;
     }
 
-    @GetMapping
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public EmailLogPage list(
             @RequestParam(required = false) EmailStatus status,
             @RequestParam(required = false) String recipient,
@@ -36,12 +37,12 @@ public class SentEmailAdminController {
         return sentEmailAdminService.list(status, recipient, page, size);
     }
 
-    @PostMapping("/{id}/resend")
+    @PostMapping(path = "/{id}/resend", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailLogView> resend(@PathVariable UUID id) {
         return ResponseEntity.status(HttpStatus.CREATED).body(sentEmailAdminService.resend(id));
     }
 
-    @PostMapping("/test")
+    @PostMapping(path = "/test", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailLogView> sendTest(@Valid @RequestBody TestEmailRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(sentEmailAdminService.sendTest(request.recipient()));
     }
