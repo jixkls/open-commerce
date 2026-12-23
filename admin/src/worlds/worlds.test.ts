@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WORLDS, filterWorldForRole, getAllWorldItems } from "./worlds";
+import { ALL_ADMIN_MODULES } from "../auth/roles";
+import { DEFAULT_WORLDS, filterWorldForUser, getAllWorldItems } from "./worlds";
 import type { WorldDefinition } from "./worlds";
 
 const storeWorld = DEFAULT_WORLDS.find((world) => world.id === "store") as WorldDefinition;
@@ -9,29 +10,29 @@ function itemIds(world: WorldDefinition) {
   return getAllWorldItems(world).map((item) => item.id);
 }
 
-describe("filterWorldForRole", () => {
-  it("operatorDoesNotSeeCouponsCustomersAndUsers", () => {
-    const ids = itemIds(filterWorldForRole(storeWorld, "OPERATOR"));
-
-    expect(ids).not.toContain("coupons");
-    expect(ids).not.toContain("customers");
-    expect(ids).not.toContain("users");
-    expect(itemIds(filterWorldForRole(mercadoLivreWorld, "OPERATOR"))).not.toContain("connection");
-  });
-
+describe("filterWorldForUser", () => {
   it("ownerAndAdminSeeEverySection", () => {
     for (const role of ["OWNER", "ADMIN"] as const) {
       for (const world of DEFAULT_WORLDS) {
-        expect(filterWorldForRole(world, role)).toEqual(world);
+        expect(filterWorldForUser(world, { role, modules: [...ALL_ADMIN_MODULES] })).toEqual(world);
       }
     }
   });
 
-  it("itemsOutsideTheMatrixStayVisibleToOperator", () => {
-    const labels = getAllWorldItems(filterWorldForRole(storeWorld, "OPERATOR")).map((item) => item.label);
+  it("managerSeesUsersAndGrantedModulesOnly", () => {
+    const storeIds = itemIds(filterWorldForUser(storeWorld, { role: "MANAGER", modules: ["CATALOG", "ORDERS"] }));
+    const mlIds = itemIds(filterWorldForUser(mercadoLivreWorld, { role: "MANAGER", modules: ["CATALOG", "ORDERS"] }));
 
-    expect(labels).toContain("E-mails enviados");
-    expect(labels).toContain("Auditoria");
+    expect(storeIds).toEqual(["overview", "products", "categories", "stock", "orders", "users"]);
+    expect(mlIds).toEqual(["overview"]);
+  });
+
+  it("operatorSeesOnlyGrantedModulesAndNeverUsers", () => {
+    const storeIds = itemIds(filterWorldForUser(storeWorld, { role: "OPERATOR", modules: ["ORDERS"] }));
+    const mlIds = itemIds(filterWorldForUser(mercadoLivreWorld, { role: "OPERATOR", modules: ["MERCADO_LIVRE"] }));
+
+    expect(storeIds).toEqual(["overview", "orders"]);
+    expect(mlIds).toEqual(["overview", "listings", "ml-orders", "questions", "shipments"]);
   });
 
   it("emptySectionsAreRemoved", () => {
@@ -43,7 +44,7 @@ describe("filterWorldForRole", () => {
       ],
     };
 
-    const filtered = filterWorldForRole(restrictedOnlyWorld, "OPERATOR");
+    const filtered = filterWorldForUser(restrictedOnlyWorld, { role: "OPERATOR", modules: [] });
 
     expect(filtered.navSections.map((section) => section.id)).toEqual(["main"]);
   });

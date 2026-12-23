@@ -3,22 +3,34 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { AdminApp } from "./App";
+import { ALL_ADMIN_MODULES } from "./auth/roles";
+import type { AdminModule, AdminRole } from "./auth/roles";
 import { getApi, SESSION_EXPIRED_EVENT } from "./lib/api";
 import { RouteGuard } from "./shell/RouteGuard";
 import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
-const OWNER = { id: "9b2f3c1e-0000-4000-8000-000000000001", name: "Ana Dona", email: "ana@loja.com", role: "OWNER" };
+const OWNER = {
+  id: "9b2f3c1e-0000-4000-8000-000000000001",
+  name: "Ana Dona",
+  email: "ana@loja.com",
+  role: "OWNER" as AdminRole,
+  modules: [...ALL_ADMIN_MODULES] as AdminModule[],
+};
 
 type Responder = (request: Request) => Response;
 type Responders = Record<string, Responder>;
 
 // Answers by "METHOD path"; anything not overridden defaults to a signed-in OWNER.
-function stubApiByPath(overrides: Responders = {}, role = OWNER.role) {
+function stubApiByPath(
+  overrides: Responders = {},
+  role: AdminRole = OWNER.role,
+  modules: readonly AdminModule[] = ALL_ADMIN_MODULES,
+) {
   const responders: Responders = {
     "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
-    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role } }),
+    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role, modules } }),
     ...overrides,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
@@ -362,7 +374,7 @@ describe("App", () => {
   });
 
   it("operatorOpeningCouponsUrlLandsOnWorldOverview", async () => {
-    stubApiByPath({}, "OPERATOR");
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
 
     renderAt("/store/coupons");
 
@@ -370,13 +382,27 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
   });
 
-  it("operatorNavigationHasNoCouponsLink", async () => {
-    stubApiByPath({}, "OPERATOR");
+  it("operatorNavigationShowsOnlyGrantedModules", async () => {
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
 
     renderAt("/store");
 
     const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
     expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Usuários/i })).not.toBeInTheDocument();
+  });
+
+  it("managerSeesGerenteLabelUsersAndGrantedModulesOnly", async () => {
+    stubApiByPath({}, "MANAGER", ["CATALOG", "ORDERS"]);
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Gerente")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Produtos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Usuários/i })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 

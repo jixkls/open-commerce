@@ -2,6 +2,7 @@ import { createApiClient } from "@open-commerce/api-client";
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getApi, SESSION_EXPIRED_EVENT } from "../lib/api";
+import { ALL_ADMIN_MODULES } from "./roles";
 import { AuthProvider, useAuth } from "./AuthProvider";
 
 vi.mock("../lib/api");
@@ -30,7 +31,9 @@ describe("AuthProvider", () => {
   });
 
   it("isAuthenticatedWhenSessionHasUser", async () => {
-    stubSession(() => Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN" } }));
+    stubSession(() =>
+      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] } }),
+    );
     renderProbe();
     expect(await screen.findByText("authenticated")).toBeInTheDocument();
   });
@@ -54,7 +57,9 @@ describe("AuthProvider", () => {
   });
 
   it("becomesAnonymousOnSessionExpiredEvent", async () => {
-    stubSession(() => Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "OWNER" } }));
+    stubSession(() =>
+      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "OWNER", modules: [...ALL_ADMIN_MODULES] } }),
+    );
     renderProbe();
     await screen.findByText("authenticated");
 
