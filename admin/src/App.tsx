@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
+import { safeReturnPath } from "./lib/safeReturnPath";
 import { LoginPage } from "./pages/LoginPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
@@ -64,7 +65,7 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
         path="/login"
         element={
           authState.status === "authenticated" ? (
-            <Navigate to={(location.state as { from?: string } | null)?.from ?? "/"} replace />
+            <Navigate to={safeReturnPath((location.state as { from?: unknown } | null)?.from)} replace />
           ) : (
             <LoginPage storeName={state.name} />
           )
