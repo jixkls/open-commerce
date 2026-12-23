@@ -15,10 +15,10 @@ type Responder = (request: Request) => Response;
 type Responders = Record<string, Responder>;
 
 // Answers by "METHOD path"; anything not overridden defaults to a signed-in OWNER.
-function stubApiByPath(overrides: Responders = {}) {
+function stubApiByPath(overrides: Responders = {}, role = OWNER.role) {
   const responders: Responders = {
     "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
-    "GET /api/admin/auth/session": () => Response.json({ user: OWNER }),
+    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role } }),
     ...overrides,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
@@ -359,6 +359,25 @@ describe("App", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).not.toBeInTheDocument();
     expect(openButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("operatorOpeningCouponsUrlLandsOnWorldOverview", async () => {
+    stubApiByPath({}, "OPERATOR");
+
+    renderAt("/store/coupons");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("operatorNavigationHasNoCouponsLink", async () => {
+    stubApiByPath({}, "OPERATOR");
+
+    renderAt("/store");
+
+    const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 
   it("blocksProtectedRoutesInRouteGuardWhenNotAllowed", () => {
