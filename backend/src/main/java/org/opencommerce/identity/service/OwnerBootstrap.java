@@ -1,6 +1,9 @@
 package org.opencommerce.identity.service;
 
+import jakarta.validation.Validator;
+
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.dto.AdminLoginRequest;
 import org.opencommerce.identity.config.AdminBootstrapProperties;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
@@ -17,7 +20,6 @@ public class OwnerBootstrap implements ApplicationRunner {
 
     static final int MIN_PASSWORD_LENGTH = 12;
     static final int MAX_PASSWORD_LENGTH = 200;
-    static final int MAX_EMAIL_LENGTH = 100;
     static final int MAX_NAME_LENGTH = 100;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OwnerBootstrap.class);
@@ -25,12 +27,14 @@ public class OwnerBootstrap implements ApplicationRunner {
     private final AdminUserRepository adminUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final AdminBootstrapProperties adminBootstrapProperties;
+    private final Validator validator;
 
     public OwnerBootstrap(AdminUserRepository adminUserRepository, PasswordEncoder passwordEncoder,
-            AdminBootstrapProperties adminBootstrapProperties) {
+            AdminBootstrapProperties adminBootstrapProperties, Validator validator) {
         this.adminUserRepository = adminUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.adminBootstrapProperties = adminBootstrapProperties;
+        this.validator = validator;
     }
 
     @Override
@@ -50,8 +54,11 @@ public class OwnerBootstrap implements ApplicationRunner {
             throw new IllegalStateException(
                     "OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at least " + MIN_PASSWORD_LENGTH + " characters");
         }
-        requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL", AdminUser.normalizeEmail(adminBootstrapProperties.email()),
-                MAX_EMAIL_LENGTH);
+        if (!validator.validateValue(AdminLoginRequest.class, "email",
+                AdminUser.normalizeEmail(adminBootstrapProperties.email())).isEmpty()) {
+            throw new IllegalStateException("OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL must be a valid e-mail address "
+                    + "with at most 100 characters");
+        }
         requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME", adminBootstrapProperties.name(), MAX_NAME_LENGTH);
         requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD", adminBootstrapProperties.password(),
                 MAX_PASSWORD_LENGTH);
