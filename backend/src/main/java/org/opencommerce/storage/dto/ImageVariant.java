@@ -25,7 +25,11 @@ public enum ImageVariant {
         return maxSide;
     }
 
+    public String keySuffix() {
+        return "_" + suffix + ".jpg";
+    }
+
     public String keyFor(String baseKey) {
-        return baseKey + "_" + suffix + ".jpg";
+        return baseKey + keySuffix();
     }
 }

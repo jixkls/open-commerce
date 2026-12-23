@@ -6,21 +6,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Optional;
-import org.opencommerce.storage.StorageService;
+import org.opencommerce.storage.ObjectStorage;
 import org.opencommerce.storage.config.StorageProperties;
-import org.opencommerce.storage.error.ImageStorageException;
+import org.opencommerce.storage.error.StorageException;
 import org.opencommerce.storage.helper.StorageKeyValidator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
 @ConditionalOnProperty(prefix = "opencommerce.storage", name = "type", havingValue = "local", matchIfMissing = true)
-class LocalStorageService implements StorageService {
+class LocalObjectStorage implements ObjectStorage {
 
     private final Path rootDir;
     private final String publicBaseUrl;
 
-    LocalStorageService(StorageProperties properties) {
+    LocalObjectStorage(StorageProperties properties) {
         this.rootDir = Path.of(properties.local().rootDir()).toAbsolutePath().normalize();
         this.publicBaseUrl = StorageKeyValidator.normalizeBaseUrl(properties.local().publicBaseUrl());
     }
@@ -43,7 +43,7 @@ class LocalStorageService implements StorageService {
             }
         } catch (IOException ex) {
             cleanupTempFile(tempFile);
-            throw new ImageStorageException("Failed to store local media file: " + key, ex);
+            throw new StorageException("Failed to store local media file: " + key, ex);
         }
     }
 
@@ -53,7 +53,7 @@ class LocalStorageService implements StorageService {
         try {
             Files.deleteIfExists(target);
         } catch (IOException ex) {
-            throw new ImageStorageException("Failed to delete local media file: " + key, ex);
+            throw new StorageException("Failed to delete local media file: " + key, ex);
         }
     }
 
@@ -82,7 +82,7 @@ class LocalStorageService implements StorageService {
             }
             return Optional.of(Files.readAllBytes(realTarget));
         } catch (IOException ex) {
-            throw new ImageStorageException("Failed to read local media file: " + key, ex);
+            throw new StorageException("Failed to read local media file: " + key, ex);
         }
     }
 

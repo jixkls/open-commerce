@@ -18,12 +18,12 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.opencommerce.storage.StorageService;
+import org.opencommerce.storage.ObjectStorage;
 import org.opencommerce.storage.config.StorageProperties;
 import org.opencommerce.storage.dto.ImageVariant;
 import org.opencommerce.storage.dto.StoredImage;
-import org.opencommerce.storage.error.ImageStorageException;
 import org.opencommerce.storage.error.InvalidImageException;
+import org.opencommerce.storage.error.StorageException;
 
 class ImageUploadServiceTest {
 
@@ -33,7 +33,7 @@ class ImageUploadServiceTest {
 
     private static final String EXIF_SECRET = "GPS-SECRET-COORD";
 
-    private InMemoryStorageService storage;
+    private InMemoryObjectStorage storage;
     private DefaultImageUploadService service;
 
     @BeforeEach
@@ -43,8 +43,8 @@ class ImageUploadServiceTest {
                 new StorageProperties.Local("./data/media", "/media"),
                 null,
                 new StorageProperties.Image(5_242_880L, 8000, 40_000_000L, 0.85f));
-        storage = new InMemoryStorageService("/media");
-        service = new DefaultImageUploadService(new ImageProcessor(props), storage);
+        storage = new InMemoryObjectStorage("/media");
+        service = new DefaultImageUploadService(new JpegImageProcessor(props), new MediaAssetUploader(storage), storage);
     }
 
     @Test
@@ -174,7 +174,7 @@ class ImageUploadServiceTest {
                 null,
                 new StorageProperties.Image(5_242_880L, 100, 5000L, 0.85f));
         DefaultImageUploadService strictService =
-                new DefaultImageUploadService(new ImageProcessor(strictProps), storage);
+                new DefaultImageUploadService(new JpegImageProcessor(strictProps), new MediaAssetUploader(storage), storage);
 
         byte[] tooWide = encodeImage(120, 40, BufferedImage.TYPE_INT_RGB, Color.BLACK, "png");
         assertThatThrownBy(() -> strictService.upload("products", tooWide, "wide.png"))
@@ -219,18 +219,18 @@ class ImageUploadServiceTest {
 
     @Test
     void rollsBackStoredVariantsWhenLaterVariantFails() throws Exception {
-        InMemoryStorageService failingStorage = new InMemoryStorageService("/media", 2);
+        InMemoryObjectStorage failingStorage = new InMemoryObjectStorage("/media", 2);
         StorageProperties props = new StorageProperties(
                 "local",
                 new StorageProperties.Local("./data/media", "/media"),
                 null,
                 new StorageProperties.Image(5_242_880L, 8000, 40_000_000L, 0.85f));
-        DefaultImageUploadService failingService =
-                new DefaultImageUploadService(new ImageProcessor(props), failingStorage);
+        DefaultImageUploadService failingService = new DefaultImageUploadService(
+                new JpegImageProcessor(props), new MediaAssetUploader(failingStorage), failingStorage);
         byte[] valid = encodeImage(80, 80, BufferedImage.TYPE_INT_RGB, Color.MAGENTA, "jpg");
 
         assertThatThrownBy(() -> failingService.upload("products", valid, "item.jpg"))
-                .isInstanceOf(ImageStorageException.class);
+                .isInstanceOf(StorageException.class);
         assertThat(failingStorage.objects).isEmpty();
     }
 
@@ -238,18 +238,18 @@ class ImageUploadServiceTest {
         return ImageIO.read(new ByteArrayInputStream(bytes));
     }
 
-    private static final class InMemoryStorageService implements StorageService {
+    private static final class InMemoryObjectStorage implements ObjectStorage {
 
         private final String baseUrl;
         private final int failOnPutNumber;
         private final Map<String, byte[]> objects = new HashMap<>();
         private int puts;
 
-        InMemoryStorageService(String baseUrl) {
+        InMemoryObjectStorage(String baseUrl) {
             this(baseUrl, Integer.MAX_VALUE);
         }
 
-        InMemoryStorageService(String baseUrl, int failOnPutNumber) {
+        InMemoryObjectStorage(String baseUrl, int failOnPutNumber) {
             this.baseUrl = baseUrl;
             this.failOnPutNumber = failOnPutNumber;
         }
@@ -258,7 +258,7 @@ class ImageUploadServiceTest {
         public void storePublic(String key, byte[] content, String contentType) {
             puts++;
             if (puts == failOnPutNumber) {
-                throw new ImageStorageException("Simulated storage failure");
+                throw new StorageException("Simulated storage failure");
             }
             objects.put(key, content);
         }
