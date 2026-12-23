@@ -10,8 +10,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -95,5 +100,28 @@ class OwnerBootstrapTest {
                 .doesNotThrowAnyException();
 
         verify(adminUserRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("oversizedConfigurations")
+    void rejectsOversizedFieldsNamingTheVariable(String email, String name, String password, String expectedMessage) {
+        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false);
+
+        assertThatThrownBy(() -> ownerBootstrap(email, name, password).run(applicationArguments))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(expectedMessage);
+
+        verify(adminUserRepository, never()).save(any());
+    }
+
+    static Stream<Arguments> oversizedConfigurations() {
+        String tooLongEmail = "x".repeat(OwnerBootstrap.MAX_EMAIL_LENGTH - "@example.com".length() + 1) + "@example.com";
+        return Stream.of(
+                Arguments.of(tooLongEmail, "Owner", VALID_PASSWORD,
+                        "OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL must have at most 100 characters"),
+                Arguments.of("owner@example.com", "n".repeat(OwnerBootstrap.MAX_NAME_LENGTH + 1), VALID_PASSWORD,
+                        "OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME must have at most 100 characters"),
+                Arguments.of("owner@example.com", "Owner", "p".repeat(OwnerBootstrap.MAX_PASSWORD_LENGTH + 1),
+                        "OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at most 200 characters"));
     }
 }

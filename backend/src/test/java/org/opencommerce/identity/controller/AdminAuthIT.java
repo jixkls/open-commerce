@@ -67,7 +67,7 @@ class AdminAuthIT {
     }
 
     @Test
-    void sessionWithoutLoginReturnsNullUserAndIssuesCsrfCookie() {
+    void sessionWithoutLoginOmitsUserAndIssuesCsrfCookie() {
         MvcTestResult result = mockMvc.get().uri("/api/admin/auth/session").exchange();
 
         assertThat(result).hasStatusOk().bodyJson().doesNotHavePath("$.user");

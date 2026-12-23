@@ -69,6 +69,7 @@ test("owner logs in, keeps the session on reload and logs out", async ({ page, c
   await expect(page.getByText("Dono", { exact: true })).toBeVisible();
 
   await page.reload();
+  await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
   await expect(page).toHaveURL(/\/store$/);
   await expect(page.locator("h1")).toHaveText(storeName);
 
