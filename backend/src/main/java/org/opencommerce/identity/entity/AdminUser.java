@@ -6,10 +6,13 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.util.Locale;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.NotAudited;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.shared.persistence.BaseEntity;
 
 @Entity
+@Audited
 @Table(name = "admin_user")
 public class AdminUser extends BaseEntity {
 
@@ -19,6 +22,7 @@ public class AdminUser extends BaseEntity {
     @Column(name = "email", nullable = false, length = 100)
     private String email;
 
+    @NotAudited
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 

@@ -1,7 +1,9 @@
+import type { ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
 import { safeReturnPath } from "./lib/safeReturnPath";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
@@ -9,7 +11,17 @@ import { AdminShell } from "./shell/AdminShell";
 import { RouteGuard } from "./shell/RouteGuard";
 import { UserMenu } from "./shell/UserMenu";
 import { DEFAULT_WORLDS, filterWorldForRole, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
-import type { WorldDefinition } from "./worlds/worlds";
+import type { WorldDefinition, WorldId, WorldNavItem } from "./worlds/worlds";
+
+// Sections that already have a screen; every other item keeps the placeholder.
+const SECTION_PAGES: Partial<Record<`${WorldId}:${string}`, ComponentType>> = {
+  "store:audit": AuditLogPage,
+};
+
+function sectionElement(world: WorldDefinition, item: WorldNavItem) {
+  const Page = SECTION_PAGES[`${world.id}:${item.id}`];
+  return Page ? <Page /> : <SectionPlaceholderPage world={world} item={item} />;
+}
 
 export interface AdminAppProps {
   worlds?: readonly WorldDefinition[];
@@ -112,7 +124,7 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
                 <Route
                   key={item.id}
                   path={item.segment}
-                  element={<SectionPlaceholderPage world={world} item={item} />}
+                  element={sectionElement(world, item)}
                 />
               ))}
           </Route>

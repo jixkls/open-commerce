@@ -10,10 +10,10 @@ import org.testfixture.base.SampleRecordRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hibernate.envers.AuditReader;
 import org.hibernate.envers.AuditReaderFactory;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -22,7 +22,6 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -48,14 +47,9 @@ class BaseEntityIT {
     EntityManager entityManager;
 
     @Autowired
-    JdbcClient jdbc;
+    EntityHistoryReader historyReader;
 
-    @AfterEach
-    void tearDown() {
-        jdbc.sql("DELETE FROM sample_record_aud").update();
-        jdbc.sql("DELETE FROM audit_revision").update();
-        jdbc.sql("DELETE FROM sample_record").update();
-    }
+    // No cleanup: audit_revision and sample_record_aud are append-only, so each test works on its own ids.
 
     @Test
     void assignsUuidV7TimestampsAndVersion() {
@@ -101,6 +95,33 @@ class BaseEntityIT {
             assertThat(latest.getChangedBy()).isEqualTo(SystemActorProvider.SYSTEM_ACTOR);
             assertThat(latest.getRevisionTimestamp()).isNotNull();
         });
+    }
+
+    @Test
+    void historyReaderListsRevisionsNewestFirstWithChangedFields() {
+        UUID id = transactions.execute(status -> repository.saveAndFlush(new SampleRecord("v1")).getId());
+        transactions.executeWithoutResult(status -> {
+            SampleRecord managed = repository.findById(id).orElseThrow();
+            managed.setName("v2");
+            repository.saveAndFlush(managed);
+        });
+        transactions.executeWithoutResult(status -> repository.deleteById(id));
+
+        List<EntityRevision> history = historyReader.read(SampleRecord.class, id,
+                record -> Map.of("name", record.getName()));
+
+        assertThat(history).extracting(EntityRevision::kind)
+                .containsExactly(RevisionKind.DELETED, RevisionKind.UPDATED, RevisionKind.CREATED);
+        assertThat(history).extracting(EntityRevision::changedBy).containsOnly(SystemActorProvider.SYSTEM_ACTOR);
+        assertThat(history.get(0).changes()).containsExactly(new FieldChange("name", "v2", null));
+        assertThat(history.get(1).changes()).containsExactly(new FieldChange("name", "v1", "v2"));
+        assertThat(history.get(2).changes()).containsExactly(new FieldChange("name", null, "v1"));
+        assertThat(history.get(0).revision()).isGreaterThan(history.get(1).revision());
+    }
+
+    @Test
+    void historyReaderReturnsEmptyListForUnknownId() {
+        assertThat(historyReader.read(SampleRecord.class, UUID.randomUUID(), record -> Map.of())).isEmpty();
     }
 
     @Test

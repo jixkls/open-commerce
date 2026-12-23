@@ -53,7 +53,7 @@ public class AdminAuthController {
     AdminUserResponse login(@Valid @RequestBody AdminLoginRequest request,
             @Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        Authentication authentication = adminAuthService.authenticate(request);
+        Authentication authentication = adminAuthService.login(request);
         AdminUserResponse adminUserResponse = adminAuthService.toResponse(authentication);
 
         if (httpRequest.getSession(false) != null) {
@@ -70,7 +70,9 @@ public class AdminAuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        securityContextLogoutHandler.logout(httpRequest, httpResponse,
-                SecurityContextHolder.getContext().getAuthentication());
+        // Read the admin before the handler clears the context, so the logout is attributed to them.
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        adminAuthService.recordLogout(authentication);
+        securityContextLogoutHandler.logout(httpRequest, httpResponse, authentication);
     }
 }

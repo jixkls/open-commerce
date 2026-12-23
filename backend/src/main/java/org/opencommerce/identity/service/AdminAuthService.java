@@ -24,12 +24,26 @@ public class AdminAuthService {
     private final AuthenticationManager authenticationManager;
     private final AdminUserRepository adminUserRepository;
     private final AdminUserMapper adminUserMapper;
+    private final AuditLogService auditLogService;
 
     public AdminAuthService(AuthenticationManager authenticationManager, AdminUserRepository adminUserRepository,
-            AdminUserMapper adminUserMapper) {
+            AdminUserMapper adminUserMapper, AuditLogService auditLogService) {
         this.authenticationManager = authenticationManager;
         this.adminUserRepository = adminUserRepository;
         this.adminUserMapper = adminUserMapper;
+        this.auditLogService = auditLogService;
+    }
+
+    /** Authenticates and records the login in the audit log; failed attempts are not recorded. */
+    public Authentication login(AdminLoginRequest request) {
+        Authentication authentication = authenticate(request);
+        auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGIN);
+        return authentication;
+    }
+
+    /** Must run before the security context is cleared, while the admin is still known. */
+    public void recordLogout(Authentication authentication) {
+        auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGOUT);
     }
 
     public Authentication authenticate(AdminLoginRequest request) {

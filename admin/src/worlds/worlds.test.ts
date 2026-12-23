@@ -31,7 +31,13 @@ describe("filterWorldForRole", () => {
     const labels = getAllWorldItems(filterWorldForRole(storeWorld, "OPERATOR")).map((item) => item.label);
 
     expect(labels).toContain("E-mails enviados");
-    expect(labels).toContain("Auditoria");
+  });
+
+  it("auditIsOnlyForOwnerAndAdmin", () => {
+    const operatorLabels = getAllWorldItems(filterWorldForRole(storeWorld, "OPERATOR")).map((item) => item.label);
+
+    expect(operatorLabels).not.toContain("Auditoria");
+    expect(getAllWorldItems(filterWorldForRole(storeWorld, "ADMIN")).map((item) => item.label)).toContain("Auditoria");
   });
 
   it("emptySectionsAreRemoved", () => {

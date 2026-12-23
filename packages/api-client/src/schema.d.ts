@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/auth/login": {
         parameters: {
             query?: never;
@@ -52,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdminUserHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/store/meta": {
         parameters: {
             query?: never;
@@ -88,6 +120,47 @@ export interface components {
             /** @enum {string} */
             role: "OWNER" | "ADMIN" | "OPERATOR";
         };
+        AuditLogEntryResponse: {
+            action: string;
+            authorEmail: string;
+            /** Format: uuid */
+            authorId: string;
+            authorName: string;
+            changes: components["schemas"]["FieldChange"][];
+            /** Format: uuid */
+            entityId?: string | null;
+            entityType: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        AuditLogPageResponse: {
+            items: components["schemas"]["AuditLogEntryResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        EntityRevision: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: string;
+            changes: components["schemas"]["FieldChange"][];
+            /** @enum {string} */
+            kind: "CREATED" | "UPDATED" | "DELETED";
+            /** Format: int64 */
+            revision: number;
+        };
+        FieldChange: {
+            after?: string | null;
+            before?: string | null;
+            field: string;
+        };
         StoreMetaResponse: {
             currency: string;
             name: string;
@@ -101,6 +174,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    searchAuditLog: {
+        parameters: {
+            query?: {
+                author?: string;
+                entityType?: string;
+                entityId?: string;
+                action?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageResponse"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -159,6 +261,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSessionResponse"];
+                };
+            };
+        };
+    };
+    getAdminUserHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRevision"][];
                 };
             };
         };

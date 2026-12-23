@@ -43,17 +43,19 @@ class AdminSessionCookieIT {
     @Autowired
     JdbcClient jdbc;
 
+    // The owner is kept: the login is recorded in audit_log, which references it with ON DELETE RESTRICT.
     @BeforeEach
     void createOwner() {
         cleanUp();
-        adminUserRepository.saveAndFlush(
-                new AdminUser("Owner", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.OWNER));
+        if (adminUserRepository.findByEmail(OWNER_EMAIL).isEmpty()) {
+            adminUserRepository.saveAndFlush(
+                    new AdminUser("Owner", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.OWNER));
+        }
     }
 
     @AfterEach
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
-        adminUserRepository.deleteAll();
     }
 
     @Test

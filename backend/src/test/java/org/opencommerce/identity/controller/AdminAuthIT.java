@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,20 +55,24 @@ class AdminAuthIT {
     @Autowired
     JdbcClient jdbc;
 
+    // Admin users are created once and kept: audit_log references them with ON DELETE RESTRICT and is append-only.
     @BeforeEach
     void createUsers() {
         cleanUp();
         String passwordHash = passwordEncoder.encode(OWNER_PASSWORD);
-        adminUserRepository.saveAndFlush(new AdminUser("Owner", OWNER_EMAIL, passwordHash, AdminRole.OWNER));
-        AdminUser inactiveUser = adminUserRepository.saveAndFlush(
-                new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
-        jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
+        if (adminUserRepository.findByEmail(OWNER_EMAIL).isEmpty()) {
+            adminUserRepository.saveAndFlush(new AdminUser("Owner", OWNER_EMAIL, passwordHash, AdminRole.OWNER));
+        }
+        if (adminUserRepository.findByEmail(INACTIVE_EMAIL).isEmpty()) {
+            AdminUser inactiveUser = adminUserRepository.saveAndFlush(
+                    new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
+            jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
+        }
     }
 
     @AfterEach
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
-        adminUserRepository.deleteAll();
     }
 
     @Test
@@ -172,12 +181,55 @@ class AdminAuthIT {
     }
 
     @Test
+    void loginAndLogoutAreRecordedInTheAuditLog() {
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Cookie sessionCookie = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        assertThat(auditActionsSince(start)).containsExactly("ADMIN_LOGIN");
+
+        assertThat(mockMvc.post().uri("/api/admin/auth/logout")
+                .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                .hasStatus(204);
+
+        assertThat(auditActionsSince(start)).containsExactlyInAnyOrder("ADMIN_LOGIN", "ADMIN_LOGOUT");
+        UUID ownerId = adminUserRepository.findByEmail(OWNER_EMAIL).orElseThrow().getId();
+        assertThat(jdbc.sql("""
+                        SELECT DISTINCT admin_user_id FROM audit_log WHERE occurred_at >= :start
+                        """)
+                .param("start", Timestamp.from(start)).query(UUID.class).list())
+                .containsExactly(ownerId);
+        assertThat(jdbc.sql("""
+                        SELECT DISTINCT entity_type || ':' || entity_id FROM audit_log WHERE occurred_at >= :start
+                        """)
+                .param("start", Timestamp.from(start)).query(String.class).list())
+                .containsExactly("AdminUser:" + ownerId);
+    }
+
+    @Test
+    void failedLoginsAreNotRecordedInTheAuditLog() {
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        assertThat(login(OWNER_EMAIL, "wrong-password", null)).hasStatus(401);
+        assertThat(login("nobody@example.com", OWNER_PASSWORD, null)).hasStatus(401);
+        assertThat(login(INACTIVE_EMAIL, OWNER_PASSWORD, null)).hasStatus(401);
+
+        assertThat(auditActionsSince(start)).isEmpty();
+    }
+
+    @Test
     void deletedSessionCookieIsTreatedAsLoggedOut() {
         Cookie sessionCookie = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
         jdbc.sql("DELETE FROM spring_session").update();
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
                 .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+    }
+
+    private List<String> auditActionsSince(Instant start) {
+        return jdbc.sql("SELECT action FROM audit_log WHERE occurred_at >= :start")
+                .param("start", Timestamp.from(start))
+                .query(String.class)
+                .list();
     }
 
     private String csrfToken() {

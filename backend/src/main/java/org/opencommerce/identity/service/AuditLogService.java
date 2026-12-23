@@ -1,0 +1,84 @@
+package org.opencommerce.identity.service;
+
+import java.util.Map;
+import java.util.UUID;
+import org.opencommerce.identity.AdminAuditLog;
+import org.opencommerce.identity.dto.AuditLogPageResponse;
+import org.opencommerce.identity.dto.AuditLogSearch;
+import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.entity.AuditLogEntry;
+import org.opencommerce.identity.mapper.AuditLogEntryMapper;
+import org.opencommerce.identity.repository.AdminUserRepository;
+import org.opencommerce.identity.repository.AuditLogEntryRepository;
+import org.opencommerce.identity.repository.AuditLogQueries;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AuditLogService implements AdminAuditLog {
+
+    public static final String ADMIN_USER_ENTITY = "AdminUser";
+    public static final String ADMIN_LOGIN = "ADMIN_LOGIN";
+    public static final String ADMIN_LOGOUT = "ADMIN_LOGOUT";
+
+    private final AuditLogEntryRepository auditLogEntryRepository;
+    private final AuditLogQueries auditLogQueries;
+    private final AdminUserRepository adminUserRepository;
+    private final AuditLogEntryMapper auditLogEntryMapper;
+
+    public AuditLogService(AuditLogEntryRepository auditLogEntryRepository, AuditLogQueries auditLogQueries,
+            AdminUserRepository adminUserRepository, AuditLogEntryMapper auditLogEntryMapper) {
+        this.auditLogEntryRepository = auditLogEntryRepository;
+        this.auditLogQueries = auditLogQueries;
+        this.adminUserRepository = adminUserRepository;
+        this.auditLogEntryMapper = auditLogEntryMapper;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(String action, String entityType, UUID entityId, Map<String, ?> before,
+            Map<String, ?> after) {
+        save(signedInAdmin(), action, entityType, entityId, before, after);
+    }
+
+    /**
+     * Records a successful login or a logout of {@code email}. Runs in its own transaction because the
+     * authentication flow has none; failed attempts are not recorded, since they may have no known admin.
+     */
+    @Transactional
+    public void recordAuthentication(String email, String action) {
+        AdminUser adminUser = adminUserRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("Authenticated admin not found"));
+        save(adminUser, action, ADMIN_USER_ENTITY, adminUser.getId(), null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AuditLogPageResponse search(AuditLogSearch search, int page, int size) {
+        long totalItems = auditLogQueries.count(search);
+        var items = auditLogQueries.search(search, (long) page * size, size).stream()
+                .map(auditLogEntryMapper::toResponse)
+                .toList();
+        int totalPages = (int) ((totalItems + size - 1) / size);
+        return new AuditLogPageResponse(items, page, size, totalItems, totalPages);
+    }
+
+    private void save(AdminUser adminUser, String action, String entityType, UUID entityId, Map<String, ?> before,
+            Map<String, ?> after) {
+        auditLogEntryRepository.save(new AuditLogEntry(adminUser, action, entityType, entityId,
+                auditLogEntryMapper.toJson(before), auditLogEntryMapper.toJson(after)));
+    }
+
+    private AdminUser signedInAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.isAuthenticated()) {
+            throw new IllegalStateException("Admin writes can only be audited with a signed-in admin");
+        }
+        return adminUserRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new IllegalStateException("Signed-in admin not found"));
+    }
+}

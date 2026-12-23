@@ -15,7 +15,7 @@ import org.springframework.security.authentication.InternalAuthenticationService
 class AdminAuthServiceTest {
 
     private final AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
-    private final AdminAuthService adminAuthService = new AdminAuthService(authenticationManager, null, null);
+    private final AdminAuthService adminAuthService = new AdminAuthService(authenticationManager, null, null, null);
     private final AdminLoginRequest request = new AdminLoginRequest("owner@example.com", "password");
 
     @Test
