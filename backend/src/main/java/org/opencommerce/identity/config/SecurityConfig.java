@@ -1,6 +1,8 @@
 package org.opencommerce.identity.config;
 
 import org.opencommerce.identity.service.AdminUserDetailsService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +20,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+@ConditionalOnWebApplication(type = Type.SERVLET)
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
