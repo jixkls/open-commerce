@@ -1,0 +1,74 @@
+package org.opencommerce.notification.service;
+
+import java.util.UUID;
+import org.opencommerce.notification.EmailService;
+import org.opencommerce.notification.dto.EmailLogPage;
+import org.opencommerce.notification.dto.EmailLogView;
+import org.opencommerce.notification.dto.EmailStatus;
+import org.opencommerce.notification.entity.EmailLog;
+import org.opencommerce.notification.error.EmailDeliveryException;
+import org.opencommerce.notification.helper.ResendKeys;
+import org.opencommerce.notification.mapper.EmailLogMapper;
+import org.opencommerce.notification.repository.EmailLogRepository;
+import org.opencommerce.shared.error.NotFoundException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Admin operations over the e-mail log. Resending and testing are not transactional on purpose:
+ * {@link EmailService} commits each log write on its own and calls the provider outside of a transaction.
+ */
+@Service
+public class SentEmailAdminService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final EmailLogRepository emailLogRepository;
+    private final EmailLogMapper emailLogMapper;
+    private final EmailService emailService;
+
+    public SentEmailAdminService(EmailLogRepository emailLogRepository, EmailLogMapper emailLogMapper,
+            EmailService emailService) {
+        this.emailLogRepository = emailLogRepository;
+        this.emailLogMapper = emailLogMapper;
+        this.emailService = emailService;
+    }
+
+    @Transactional(readOnly = true)
+    public EmailLogPage list(EmailStatus status, String recipient, int page, int size) {
+        int clampedPage = Math.max(page, 0);
+        int clampedSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        String recipientContains = recipient == null || recipient.isBlank() ? null : recipient.trim();
+        Page<EmailLog> emailLogs = emailLogRepository.search(status, recipientContains,
+                PageRequest.of(clampedPage, clampedSize));
+        return new EmailLogPage(emailLogs.map(emailLogMapper::toView).getContent(), clampedPage, clampedSize,
+                emailLogs.getTotalElements());
+    }
+
+    public EmailLogView resend(UUID emailLogId) {
+        EmailLog original = emailLogRepository.findById(emailLogId)
+                .orElseThrow(() -> new NotFoundException("email-log-not-found",
+                        "E-mail log not found: " + emailLogId));
+        String baseKey = ResendKeys.baseKeyOf(original.getIdempotencyKey());
+        long existingResendCount = emailLogRepository
+                .countByIdempotencyKeyStartingWith(ResendKeys.resendKeyPrefix(baseKey));
+        return sendRecordingFailure(original.getTemplate(), original.getRecipient(),
+                ResendKeys.resendKey(baseKey, existingResendCount));
+    }
+
+    public EmailLogView sendTest(String recipient) {
+        return sendRecordingFailure(TestEmailComposer.TEMPLATE, recipient.strip(), "test:" + UUID.randomUUID());
+    }
+
+    /** A retryable failure is already stored as FAILED; return that record instead of an error. */
+    private EmailLogView sendRecordingFailure(String template, String recipient, String idempotencyKey) {
+        try {
+            return emailService.send(template, recipient, idempotencyKey);
+        } catch (EmailDeliveryException exception) {
+            return emailLogRepository.findByIdempotencyKey(idempotencyKey).map(emailLogMapper::toView)
+                    .orElseThrow(() -> exception);
+        }
+    }
+}

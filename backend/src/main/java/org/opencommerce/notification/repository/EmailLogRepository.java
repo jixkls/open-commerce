@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.opencommerce.notification.entity.EmailLog;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface EmailLogRepository extends JpaRepository<EmailLog, UUID> {
+public interface EmailLogRepository extends JpaRepository<EmailLog, UUID>, EmailLogRepositoryCustom {
 
     Optional<EmailLog> findByIdempotencyKey(String idempotencyKey);
 
