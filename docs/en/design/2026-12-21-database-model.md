@@ -68,6 +68,7 @@ erDiagram
     orders ||--o{ shipment : "shipments"
     shipment ||--|{ shipment_event : "append-only"
 
+    admin_user ||--o{ admin_user_module : "modules"
     admin_user ||--o{ audit_log : "append-only"
     admin_user ||--o{ stock_movement : "manual"
     admin_user ||--o{ payment_status_history : "manual"
@@ -102,7 +103,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Complete table catalog (33 entities)
+## 4. Complete table catalog (34 entities)
 
 ### Catalog & Stock (`catalog`)
 
@@ -725,7 +726,7 @@ stateDiagram-v2
 
 #### `admin_user` (`identity`) — soft delete
 
-- **Purpose:** Staff accounts for the admin panel (OWNER, ADMIN, OPERATOR) with strong passwords and mandatory 2FA.
+- **Purpose:** Staff accounts for the admin panel (OWNER, ADMIN, MANAGER, OPERATOR) with strong passwords and mandatory 2FA.
 - **Why it exists:** Separate from customer due to Argon2id passwords, RBAC roles, mandatory TOTP 2FA, and last-OWNER protection.
 
 | Column | Type | Key | Description |
@@ -743,11 +744,36 @@ stateDiagram-v2
 
 - **Database constraints:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
 - **Application rules:** Last active `OWNER` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; progressive lockout after 5 consecutive failures.
-- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-2 and F1-3 columns arrive in their own migrations. `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
+- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the `MANAGER` role and `admin_user_module` table were added in F1-8 (`V7__admin_role_hierarchy_and_modules.sql`); the F1-2 and F1-3 columns arrive in their own migrations. `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
 - **Enums:** `role`:
-  - `OWNER` — full access, including managing admin users and sensitive settings
-  - `ADMIN` — full store management and operations, excluding `OWNER` accounts
-  - `OPERATOR` — day-to-day operations (catalog, stock, orders, and shipments)
+  - `OWNER` — level 4: full access (all modules implicit), manages any role while preserving the last active owner
+  - `ADMIN` — level 3: full store management (all modules implicit), manages `MANAGER` and `OPERATOR`
+  - `MANAGER` — level 2: modules granted in `admin_user_module`, manages `OPERATOR` within own modules
+  - `OPERATOR` — level 1: operations restricted to modules granted in `admin_user_module`, no user management
+
+#### `admin_user_module` (`identity`)
+
+- **Purpose:** Stores the modules explicitly granted to each `MANAGER` or `OPERATOR` account (granular per-module authorization).
+- **Why it exists:** Enforces integrity in the database (`PK`, `FK RESTRICT`, `CHECK`) instead of using `jsonb` or an explosion of fixed roles; `OWNER` and `ADMIN` store zero rows because they implicitly hold every module.
+
+| Column | Type | Key | Description |
+|---|---|---|---|
+| `admin_user_id` | `uuid` | `PK,FK` | Admin user granted the module. |
+| `module` | `varchar(40)` | `PK` | Granted module identifier. |
+
+- **Database constraints:** `Composite PK (admin_user_id, module)` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(module IN ('CATALOG', 'ORDERS', 'CUSTOMERS', 'COUPONS', 'CONTENT', 'EMAILS', 'AUDIT', 'INTEGRATIONS', 'MERCADO_LIVRE'))`
+- **Application rules:** `OWNER` and `ADMIN` store zero rows (implicit access to all modules); `MANAGER` and `OPERATOR` may only hold a subset of the assigning actor's effective modules (`AdminAccessPolicy`).
+- **Implementation note:** created in F1-8 (migration `V7__admin_role_hierarchy_and_modules.sql`).
+- **Enums:** `module`:
+  - `CATALOG` — products, categories, and stock
+  - `ORDERS` — orders and shipments
+  - `CUSTOMERS` — customers and LGPD
+  - `COUPONS` — discount coupons
+  - `CONTENT` — banners, blog, and 301 redirects
+  - `EMAILS` — sent emails and resend
+  - `AUDIT` — audit log and history lookup
+  - `INTEGRATIONS` — external connections and integrations
+  - `MERCADO_LIVRE` — Mercado Livre channel (listings, orders, questions, and shipments)
 
 #### `audit_log` (`identity`) — append-only
 
@@ -817,3 +843,4 @@ stateDiagram-v2
 8. **IP lockouts without Redis (`login_lockout`):** persists progressive admin IP lockouts (`AUR-19`) and customer OTP rate limits (`AUR-35`) in PostgreSQL behind an interface, making a future Redis swap trivial.
 9. **Installments & partial refunds on `payment`:** `installments` (`smallint`, default `1`) is stored for display only (never an installments table); `refunded_amount` (`numeric(12,2)`, default `0`) supports partial and full refunds (`AUR-66`).
 10. **Anonymous cart × passwordless customer:** browsing visitors get a `cart` with `customer_id = NULL` and an `anonymous_token` in an `HttpOnly` cookie; checkout creates or reuses a passwordless `customer` by CPF/CNPJ without leaking prior profile data, and logging in later via 6-digit email OTP merges both carts by summing SKU quantities.
+11. **Role hierarchy and assignable modules (`admin_user_module`, AUR-85):** adopts a strict hierarchy `OWNER > ADMIN > MANAGER > OPERATOR` (keeping `OWNER` at the top with bootstrap and last-active protection) and separates **who manages whom** (`AdminRole`) from **what they access** (`AdminModule`). Grants for `MANAGER` and `OPERATOR` live in the normalized `admin_user_module` table with `PK (admin_user_id, module)`, `FK ON DELETE RESTRICT`, and `CHECK`, avoiding unvalidated `jsonb` and enforcing anti-escalation delegation via `AdminAccessPolicy`.
