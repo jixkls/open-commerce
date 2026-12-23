@@ -12,6 +12,12 @@ import static org.mockito.Mockito.when;
 
 import java.util.stream.Stream;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +37,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class OwnerBootstrapTest {
 
     private static final String VALID_PASSWORD = "twelve-chars!";
+    private static final String INVALID_EMAIL_MESSAGE =
+            "OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL must be a valid e-mail address with at most 100 characters";
 
     @Mock
     AdminUserRepository adminUserRepository;
@@ -41,9 +49,23 @@ class OwnerBootstrapTest {
     @Mock
     ApplicationArguments applicationArguments;
 
+    private static ValidatorFactory validatorFactory;
+    private static Validator validator;
+
+    @BeforeAll
+    static void createValidator() {
+        validatorFactory = Validation.buildDefaultValidatorFactory();
+        validator = validatorFactory.getValidator();
+    }
+
+    @AfterAll
+    static void closeValidatorFactory() {
+        validatorFactory.close();
+    }
+
     private OwnerBootstrap ownerBootstrap(String email, String name, String password) {
         return new OwnerBootstrap(adminUserRepository, passwordEncoder,
-                new AdminBootstrapProperties(email, name, password));
+                new AdminBootstrapProperties(email, name, password), validator);
     }
 
     @Test
@@ -103,8 +125,8 @@ class OwnerBootstrapTest {
     }
 
     @ParameterizedTest
-    @MethodSource("oversizedConfigurations")
-    void rejectsOversizedFieldsNamingTheVariable(String email, String name, String password, String expectedMessage) {
+    @MethodSource("invalidConfigurations")
+    void rejectsInvalidFieldsNamingTheVariable(String email, String name, String password, String expectedMessage) {
         when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false);
 
         assertThatThrownBy(() -> ownerBootstrap(email, name, password).run(applicationArguments))
@@ -114,11 +136,12 @@ class OwnerBootstrapTest {
         verify(adminUserRepository, never()).save(any());
     }
 
-    static Stream<Arguments> oversizedConfigurations() {
-        String tooLongEmail = "x".repeat(OwnerBootstrap.MAX_EMAIL_LENGTH - "@example.com".length() + 1) + "@example.com";
+    static Stream<Arguments> invalidConfigurations() {
+        String tooLongEmail = "x".repeat(100 - "@example.com".length() + 1) + "@example.com";
         return Stream.of(
                 Arguments.of(tooLongEmail, "Owner", VALID_PASSWORD,
-                        "OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL must have at most 100 characters"),
+                        INVALID_EMAIL_MESSAGE),
+                Arguments.of("owner-without-at", "Owner", VALID_PASSWORD, INVALID_EMAIL_MESSAGE),
                 Arguments.of("owner@example.com", "n".repeat(OwnerBootstrap.MAX_NAME_LENGTH + 1), VALID_PASSWORD,
                         "OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME must have at most 100 characters"),
                 Arguments.of("owner@example.com", "Owner", "p".repeat(OwnerBootstrap.MAX_PASSWORD_LENGTH + 1),
