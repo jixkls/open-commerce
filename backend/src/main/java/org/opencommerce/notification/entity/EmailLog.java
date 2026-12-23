@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import org.opencommerce.notification.dto.EmailStatus;
+import org.opencommerce.notification.helper.EmailStatusTransitions;
 import org.opencommerce.shared.persistence.BaseEntity;
 
 @Entity
@@ -57,6 +58,20 @@ public class EmailLog extends BaseEntity {
     public void markFailed(String errorMessage) {
         this.status = EmailStatus.FAILED;
         this.errorMessage = errorMessage;
+    }
+
+    /**
+     * Applies a status reported by the provider only when it moves forward; returns whether it changed.
+     */
+    public boolean applyProviderStatus(EmailStatus newStatus, String errorMessage) {
+        if (!EmailStatusTransitions.canMove(status, newStatus)) {
+            return false;
+        }
+        this.status = newStatus;
+        if (errorMessage != null) {
+            this.errorMessage = errorMessage;
+        }
+        return true;
     }
 
     public String getRecipient() {
