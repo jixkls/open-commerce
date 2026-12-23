@@ -1,7 +1,5 @@
 package org.opencommerce.identity.service;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
 import org.opencommerce.identity.dto.AdminLoginRequest;
 import org.opencommerce.identity.dto.AdminUserResponse;
@@ -17,10 +15,6 @@ import org.springframework.security.authentication.InternalAuthenticationService
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Service;
 
 @ConditionalOnWebApplication(type = Type.SERVLET)
@@ -28,48 +22,17 @@ import org.springframework.stereotype.Service;
 public class AdminAuthService {
 
     private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository securityContextRepository;
     private final AdminUserRepository adminUserRepository;
     private final AdminUserMapper adminUserMapper;
-    private final SecurityContextLogoutHandler securityContextLogoutHandler = new SecurityContextLogoutHandler();
 
-    public AdminAuthService(AuthenticationManager authenticationManager,
-            SecurityContextRepository securityContextRepository, AdminUserRepository adminUserRepository,
+    public AdminAuthService(AuthenticationManager authenticationManager, AdminUserRepository adminUserRepository,
             AdminUserMapper adminUserMapper) {
         this.authenticationManager = authenticationManager;
-        this.securityContextRepository = securityContextRepository;
         this.adminUserRepository = adminUserRepository;
         this.adminUserMapper = adminUserMapper;
     }
 
-    public AdminUserResponse login(AdminLoginRequest request, HttpServletRequest httpRequest,
-            HttpServletResponse httpResponse) {
-        Authentication authentication = authenticate(request);
-        AdminUser adminUser = adminUserRepository.findByEmail(authentication.getName()).orElseThrow();
-
-        if (httpRequest.getSession(false) != null) {
-            httpRequest.changeSessionId();
-        }
-        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
-        securityContext.setAuthentication(authentication);
-        SecurityContextHolder.setContext(securityContext);
-        securityContextRepository.saveContext(securityContext, httpRequest, httpResponse);
-        return adminUserMapper.toResponse(adminUser);
-    }
-
-    public void logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        securityContextLogoutHandler.logout(httpRequest, httpResponse,
-                SecurityContextHolder.getContext().getAuthentication());
-    }
-
-    public Optional<AdminUserResponse> currentUser(Authentication authentication) {
-        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
-            return Optional.empty();
-        }
-        return adminUserRepository.findByEmail(authentication.getName()).map(adminUserMapper::toResponse);
-    }
-
-    private Authentication authenticate(AdminLoginRequest request) {
+    public Authentication authenticate(AdminLoginRequest request) {
         try {
             return authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
                     AdminUser.normalizeEmail(request.email()), request.password()));
@@ -80,5 +43,16 @@ public class AdminAuthService {
             // Same response for unknown email, wrong password and inactive user, to avoid account enumeration.
             throw new BadCredentialsException("Invalid email or password");
         }
+    }
+
+    public AdminUserResponse toResponse(Authentication authentication) {
+        return adminUserMapper.toResponse(adminUserRepository.findByEmail(authentication.getName()).orElseThrow());
+    }
+
+    public Optional<AdminUserResponse> currentUser(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return Optional.empty();
+        }
+        return adminUserRepository.findByEmail(authentication.getName()).map(adminUserMapper::toResponse);
     }
 }

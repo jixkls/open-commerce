@@ -13,6 +13,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,9 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminAuthController {
 
     private final AdminAuthService adminAuthService;
+    private final SecurityContextRepository securityContextRepository;
+    private final SecurityContextLogoutHandler securityContextLogoutHandler = new SecurityContextLogoutHandler();
 
-    public AdminAuthController(AdminAuthService adminAuthService) {
+    public AdminAuthController(AdminAuthService adminAuthService,
+            SecurityContextRepository securityContextRepository) {
         this.adminAuthService = adminAuthService;
+        this.securityContextRepository = securityContextRepository;
     }
 
     @GetMapping(path = "/session", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -45,13 +53,24 @@ public class AdminAuthController {
     AdminUserResponse login(@Valid @RequestBody AdminLoginRequest request,
             @Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        return adminAuthService.login(request, httpRequest, httpResponse);
+        Authentication authentication = adminAuthService.authenticate(request);
+        AdminUserResponse adminUserResponse = adminAuthService.toResponse(authentication);
+
+        if (httpRequest.getSession(false) != null) {
+            httpRequest.changeSessionId();
+        }
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+        securityContext.setAuthentication(authentication);
+        SecurityContextHolder.setContext(securityContext);
+        securityContextRepository.saveContext(securityContext, httpRequest, httpResponse);
+        return adminUserResponse;
     }
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        adminAuthService.logout(httpRequest, httpResponse);
+        securityContextLogoutHandler.logout(httpRequest, httpResponse,
+                SecurityContextHolder.getContext().getAuthentication());
     }
 }
