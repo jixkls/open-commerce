@@ -6,9 +6,12 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import jakarta.mail.Address;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,35 @@ class SmtpEmailSenderTest {
                 EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
 
         assertThat(exception.isRetryable()).isFalse();
+    }
+
+    @Test
+    void rejectedRecipientIsPermanent() throws Exception {
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        Address[] invalidAddresses = {new InternetAddress("x@example.com")};
+        SendFailedException rejection = new SendFailedException("Invalid Addresses", null, null, null, invalidAddresses);
+        doThrow(new MailSendException(Map.of(mimeMessage, rejection)))
+                .when(javaMailSender).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
+
+        EmailDeliveryException exception = catchThrowableOfType(
+                EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
+
+        assertThat(exception.isRetryable()).isFalse();
+    }
+
+    @Test
+    void temporarilyUnsentRecipientIsRetryable() throws Exception {
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        Address[] validUnsentAddresses = {new InternetAddress("x@example.com")};
+        SendFailedException temporaryFailure =
+                new SendFailedException("Mailbox busy", null, null, validUnsentAddresses, null);
+        doThrow(new MailSendException(Map.of(mimeMessage, temporaryFailure)))
+                .when(javaMailSender).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
+
+        EmailDeliveryException exception = catchThrowableOfType(
+                EmailDeliveryException.class, () -> smtpEmailSender.send(outgoingEmail));
+
+        assertThat(exception.isRetryable()).isTrue();
     }
 
     @Test
