@@ -67,6 +67,15 @@ test("owner logs in, keeps the session on reload and logs out", async ({ page, c
 
   await expect(page.locator("h1")).toHaveText(storeName);
   await expect(page.getByText(devOwner.name)).toBeVisible();
+
+  const currencyBox = await page.locator("header").getByText("BRL", { exact: true }).boundingBox();
+  const nameBox = await page.getByText(devOwner.name).boundingBox();
+  expect(currencyBox, "currency box").not.toBeNull();
+  expect(nameBox, "user name box").not.toBeNull();
+  expect(
+    nameBox!.x - (currencyBox!.x + currencyBox!.width),
+    "horizontal gap between the currency and the user name in the header",
+  ).toBeGreaterThanOrEqual(24);
   await expect(page.getByText("Dono", { exact: true })).toBeVisible();
 
   await page.reload();
