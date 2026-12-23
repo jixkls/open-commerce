@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class OwnerBootstrap implements ApplicationRunner {
 
     static final int MIN_PASSWORD_LENGTH = 12;
+    static final int MAX_PASSWORD_LENGTH = 200;
+    static final int MAX_EMAIL_LENGTH = 100;
+    static final int MAX_NAME_LENGTH = 100;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OwnerBootstrap.class);
 
@@ -47,9 +50,20 @@ public class OwnerBootstrap implements ApplicationRunner {
             throw new IllegalStateException(
                     "OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at least " + MIN_PASSWORD_LENGTH + " characters");
         }
+        requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL", AdminUser.normalizeEmail(adminBootstrapProperties.email()),
+                MAX_EMAIL_LENGTH);
+        requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME", adminBootstrapProperties.name(), MAX_NAME_LENGTH);
+        requireAtMost("OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD", adminBootstrapProperties.password(),
+                MAX_PASSWORD_LENGTH);
         adminUserRepository.save(new AdminUser(adminBootstrapProperties.name(), adminBootstrapProperties.email(),
                 passwordEncoder.encode(adminBootstrapProperties.password()), AdminRole.OWNER));
         LOGGER.info("Admin owner created from bootstrap configuration");
+    }
+
+    private static void requireAtMost(String variableName, String value, int maximumLength) {
+        if (value.length() > maximumLength) {
+            throw new IllegalStateException(variableName + " must have at most " + maximumLength + " characters");
+        }
     }
 
     private static boolean isBlank(String value) {
