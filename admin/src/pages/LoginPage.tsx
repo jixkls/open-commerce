@@ -79,7 +79,7 @@ export function LoginPage({ storeName }: { storeName: string }) {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-[var(--surface-card)] transition-colors hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]"
+          className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[var(--accent-store)] px-3.5 py-2 text-[13px] font-medium text-[var(--surface-card)] transition-colors hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]"
         >
           {submitting ? "Entrando…" : "Entrar"}
         </button>
