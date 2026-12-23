@@ -74,6 +74,26 @@ class AdminUserRepositoryIT {
     }
 
     @Test
+    void replacesGrantedModulesInPlaceWithoutBumpingVersionWhenUnchanged() {
+        AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
+                "Manager", "diff@example.com", "hash", AdminRole.MANAGER,
+                Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
+        long initialVersion = manager.getVersion();
+
+        AdminUser unchanged = adminUserRepository.findByEmail(manager.getEmail()).orElseThrow();
+        unchanged.replaceGrantedModules(Set.of(AdminModule.ORDERS, AdminModule.CATALOG));
+        AdminUser afterNoOp = adminUserRepository.saveAndFlush(unchanged);
+        assertThat(afterNoOp.getVersion()).isEqualTo(initialVersion);
+        assertThat(afterNoOp.getGrantedModules()).containsExactlyInAnyOrder(AdminModule.CATALOG, AdminModule.ORDERS);
+
+        afterNoOp.replaceGrantedModules(Set.of(AdminModule.ORDERS, AdminModule.COUPONS));
+        adminUserRepository.saveAndFlush(afterNoOp);
+
+        AdminUser reloaded = adminUserRepository.findByEmail(manager.getEmail()).orElseThrow();
+        assertThat(reloaded.getGrantedModules()).containsExactlyInAnyOrder(AdminModule.ORDERS, AdminModule.COUPONS);
+    }
+
+    @Test
     void rejectsInvalidModuleDuplicateModuleAndDirectDelete() {
         AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
                 "Manager", "manager@example.com", "hash", AdminRole.MANAGER,
