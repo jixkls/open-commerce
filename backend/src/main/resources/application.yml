@@ -21,7 +21,7 @@ spring:
     locations: classpath:db/migration
   session:
     jdbc:
-      # Flyway owns the spring_session tables (V7__spring_session.sql).
+      # Flyway owns the spring_session tables (V6__spring_session.sql).
       initialize-schema: never
   modulith:
     events:
