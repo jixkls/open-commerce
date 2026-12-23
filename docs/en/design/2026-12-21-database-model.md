@@ -704,15 +704,16 @@ stateDiagram-v2
 |---|---|---|---|
 | `id` | `uuid` | `PK` | Unique email log identifier. |
 | `recipient` | `varchar` | — | Recipient email address. |
-| `subject` | `varchar` | — | Email subject line. |
+| `subject` | `varchar` | — | Email subject line. Null when composing the email fails. |
 | `template` | `varchar` | — | Template name (e.g. ORDER_PAID, LOGIN_CODE). |
 | `status` | `varchar` | — | Current email delivery state. |
-| `provider_id` | `varchar` | — | External message ID returned by Resend for webhook correlation. |
+| `provider_id` | `varchar` | `UK` | External message ID returned by Resend for webhook correlation. Null for SMTP delivery. |
 | `idempotency_key` | `varchar` | `UK` | Guarantees exactly one email per domain event even on retries. |
 | `error_message` | `text` | — | Failure or bounce details when delivery fails. |
+| `order_id` | `uuid` | `FK` | Order that triggered the email (`orders(id) ON DELETE RESTRICT`). Null for emails without an order (test, login code). Column and FK are created by F5-1. |
 
-- **Database constraints:** `UNIQUE(idempotency_key)`
-- **Application rules:** Manual resend inserts a new row preserving the original (using a new `idempotency_key` with an attempt suffix).
+- **Database constraints:** `UNIQUE(idempotency_key)` · `UNIQUE(provider_id)` · `CHECK(status IN (...))` · `FK order_id -> orders(id) ON DELETE RESTRICT` (created by F5-1)
+- **Application rules:** Email content is not stored (the row is a log of the send). Manual resend rebuilds the email from current data through the `template`'s composer and inserts a new row preserving the original, with `idempotency_key` `<original>:resend:<n>` (the original counts as attempt 1). Webhook status never goes back: `QUEUED` < `SENT` < `DELIVERED` < (`BOUNCED` | `COMPLAINED` | `FAILED`).
 - **Enums:** `status`:
   - `QUEUED` — queued locally before calling the email provider
   - `SENT` — accepted by Resend for dispatch

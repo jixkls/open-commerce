@@ -704,15 +704,16 @@ stateDiagram-v2
 |---|---|---|---|
 | `id` | `uuid` | `PK` | Identificador único do envio. |
 | `recipient` | `varchar` | — | Endereço de e-mail do destinatário. |
-| `subject` | `varchar` | — | Assunto do e-mail enviado. |
+| `subject` | `varchar` | — | Assunto do e-mail enviado. Nulo quando a montagem do e-mail falha. |
 | `template` | `varchar` | — | Qual modelo foi usado (ex.: ORDER_PAID, LOGIN_CODE). |
 | `status` | `varchar` | — | Situação atual da entrega do e-mail. |
-| `provider_id` | `varchar` | — | ID retornado pelo Resend para cruzar com o webhook de entrega/bounce. |
+| `provider_id` | `varchar` | `UK` | ID retornado pelo Resend para cruzar com o webhook de entrega/bounce. Nulo no envio por SMTP. |
 | `idempotency_key` | `varchar` | `UK` | Trava que garante 1 único e-mail por evento (ex.: order:<id>:PAID), mesmo se reprocessar. |
 | `error_message` | `text` | — | Detalhe do erro quando o envio falha ou dá bounce. |
+| `order_id` | `uuid` | `FK` | Pedido que originou o e-mail (`orders(id) ON DELETE RESTRICT`). Nulo em e-mails sem pedido (teste, código de login). Coluna e FK criadas pelo F5-1. |
 
-- **Restrições no banco:** `UNIQUE(idempotency_key)`
-- **Regras na aplicação:** Reenvio manual gera novo registro preservando o anterior (nova `idempotency_key` com sufixo de tentativa).
+- **Restrições no banco:** `UNIQUE(idempotency_key)` · `UNIQUE(provider_id)` · `CHECK(status IN (...))` · `FK order_id -> orders(id) ON DELETE RESTRICT` (criada pelo F5-1)
+- **Regras na aplicação:** O conteúdo do e-mail não é gravado (o registro é um log do envio). Reenvio manual remonta o e-mail com os dados atuais pelo montador do `template` e gera novo registro preservando o anterior, com `idempotency_key` `<original>:resend:<n>` (o original conta como tentativa 1). O status vindo do webhook nunca volta: `QUEUED` < `SENT` < `DELIVERED` < (`BOUNCED` | `COMPLAINED` | `FAILED`).
 - **Enums:** `status`:
   - `QUEUED` — enfileirado localmente antes da chamada ao provedor
   - `SENT` — aceito pela API do Resend para envio
