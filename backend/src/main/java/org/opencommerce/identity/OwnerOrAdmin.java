@@ -8,8 +8,9 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * Restricts an admin endpoint to the OWNER and ADMIN roles (rows 4 to 6 of the permission matrix);
- * OPERATOR is denied. Endpoints without this annotation are open to every authenticated admin role.
+ * Restricts an admin endpoint strictly to the {@code OWNER} and {@code ADMIN} roles;
+ * {@code MANAGER} and {@code OPERATOR} are denied. Prefer {@link RequireModule} for domain module
+ * access and {@link CanManageUsers} for hierarchical user management.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

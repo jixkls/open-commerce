@@ -1,7 +1,12 @@
 package org.opencommerce.identity.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -21,9 +26,14 @@ public class AdminUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         AdminUser adminUser = adminUserRepository.findByEmail(AdminUser.normalizeEmail(username))
                 .orElseThrow(() -> new UsernameNotFoundException("Admin user not found"));
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(new SimpleGrantedAuthority("ROLE_" + adminUser.getRole().name()));
+        for (AdminModule module : adminUser.effectiveModulesSorted()) {
+            authorities.add(new SimpleGrantedAuthority(module.authority()));
+        }
         return User.withUsername(adminUser.getEmail())
                 .password(adminUser.getPasswordHash())
-                .roles(adminUser.getRole().name())
+                .authorities(authorities)
                 .disabled(!adminUser.isActive())
                 .build();
     }

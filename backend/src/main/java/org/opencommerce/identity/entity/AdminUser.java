@@ -1,11 +1,23 @@
 package org.opencommerce.identity.entity;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import org.opencommerce.identity.AdminAccessPolicy;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.shared.persistence.BaseEntity;
 
@@ -26,6 +38,12 @@ public class AdminUser extends BaseEntity {
     @Column(name = "role", nullable = false, length = 20)
     private AdminRole role;
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "admin_user_module", joinColumns = @JoinColumn(name = "admin_user_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "module", nullable = false, length = 40)
+    private Set<AdminModule> grantedModules = new HashSet<>();
+
     @Column(name = "active", nullable = false)
     private boolean active;
 
@@ -33,15 +51,26 @@ public class AdminUser extends BaseEntity {
     }
 
     public AdminUser(String name, String email, String passwordHash, AdminRole role) {
+        this(name, email, passwordHash, role, Set.of());
+    }
+
+    public AdminUser(String name, String email, String passwordHash, AdminRole role,
+            Collection<AdminModule> grantedModules) {
         this.name = name;
         this.email = normalizeEmail(email);
         this.passwordHash = passwordHash;
         this.role = role;
         this.active = true;
+        replaceGrantedModules(grantedModules);
     }
 
     public static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public void replaceGrantedModules(Collection<AdminModule> modules) {
+        this.grantedModules.clear();
+        this.grantedModules.addAll(AdminAccessPolicy.resolveStoredModules(this.role, modules));
     }
 
     public String getName() {
@@ -58,6 +87,21 @@ public class AdminUser extends BaseEntity {
 
     public AdminRole getRole() {
         return role;
+    }
+
+    public Set<AdminModule> getGrantedModules() {
+        return Set.copyOf(grantedModules);
+    }
+
+    public Set<AdminModule> effectiveModules() {
+        if (role.hasAllModules()) {
+            return Collections.unmodifiableSet(EnumSet.allOf(AdminModule.class));
+        }
+        return Set.copyOf(grantedModules);
+    }
+
+    public List<AdminModule> effectiveModulesSorted() {
+        return effectiveModules().stream().sorted().toList();
     }
 
     public boolean isActive() {

@@ -121,15 +121,22 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "modules" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT", "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE" ]
+            }
+          },
           "name" : {
             "type" : "string"
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "OWNER", "ADMIN", "OPERATOR" ]
+            "enum" : [ "OWNER", "ADMIN", "MANAGER", "OPERATOR" ]
           }
         },
-        "required" : [ "email", "id", "name", "role" ]
+        "required" : [ "email", "id", "modules", "name", "role" ]
       },
       "StoreMetaResponse" : {
         "type" : "object",
