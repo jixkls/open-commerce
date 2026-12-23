@@ -36,6 +36,7 @@ export function SentEmailsPage() {
 
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [resendErrorMessage, setResendErrorMessage] = useState<string | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,22 +75,33 @@ export function SentEmailsPage() {
   }
 
   function changeStatusFilter(value: string) {
+    setListState({ status: "loading" });
     setStatusFilter(value as EmailStatus | "");
     setPageIndex(0);
   }
 
   function applyRecipientFilter(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter") return;
-    setRecipientFilter(recipientDraft.trim());
+    const trimmedRecipient = recipientDraft.trim();
+    // Same filter: the list effect does not rerun, so showing the loading state would never clear.
+    if (trimmedRecipient === recipientFilter && pageIndex === 0) return;
+    setListState({ status: "loading" });
+    setRecipientFilter(trimmedRecipient);
     setPageIndex(0);
+  }
+
+  function changePage(offset: number) {
+    setListState({ status: "loading" });
+    setPageIndex((current) => current + offset);
   }
 
   async function sendTestEmail(event: FormEvent) {
     event.preventDefault();
     setTestSending(true);
     setTestErrorMessage(null);
+    setConfirmationMessage(null);
     try {
-      const { response } = await getApi().POST("/api/admin/emails/test", {
+      const { data, response } = await getApi().POST("/api/admin/emails/test", {
         body: { recipient: testRecipient },
       });
       if (response.status === 400) {
@@ -98,6 +110,9 @@ export function SentEmailsPage() {
         setTestErrorMessage("Não foi possível enviar o e-mail de teste.");
       } else {
         setTestRecipient("");
+        if (data) {
+          setConfirmationMessage(`E-mail de teste registrado: ${EMAIL_STATUS_LABELS[data.status]}.`);
+        }
         reloadList();
       }
     } catch {
@@ -110,11 +125,15 @@ export function SentEmailsPage() {
   async function resendEmail(emailLogId: string) {
     setResendingId(emailLogId);
     setResendErrorMessage(null);
+    setConfirmationMessage(null);
     try {
-      const { response } = await getApi().POST("/api/admin/emails/{id}/resend", {
+      const { data, response } = await getApi().POST("/api/admin/emails/{id}/resend", {
         params: { path: { id: emailLogId } },
       });
       if (response.ok) {
+        if (data) {
+          setConfirmationMessage(`Reenvio registrado: ${EMAIL_STATUS_LABELS[data.status]}.`);
+        }
         reloadList();
       } else {
         setResendErrorMessage("Não foi possível reenviar o e-mail.");
@@ -187,6 +206,12 @@ export function SentEmailsPage() {
         </label>
       </div>
 
+      {confirmationMessage && (
+        <p role="status" className="text-sm font-medium text-[var(--ink-primary)]">
+          {confirmationMessage}
+        </p>
+      )}
+
       {resendErrorMessage && (
         <p role="alert" className="text-sm font-medium text-red-700">
           {resendErrorMessage}
@@ -230,8 +255,12 @@ export function SentEmailsPage() {
               {listState.items.map((emailLog) => (
                 <tr key={emailLog.id} className="border-t border-[var(--border-hairline)]">
                   <td className="px-3 py-2">{dateTimeFormat.format(new Date(emailLog.createdAt))}</td>
-                  <td className="truncate px-3 py-2">{emailLog.recipient}</td>
-                  <td className="truncate px-3 py-2">{emailLog.subject ?? EMPTY_VALUE}</td>
+                  <td className="truncate px-3 py-2" title={emailLog.recipient}>
+                    {emailLog.recipient}
+                  </td>
+                  <td className="truncate px-3 py-2" title={emailLog.subject ?? undefined}>
+                    {emailLog.subject ?? EMPTY_VALUE}
+                  </td>
                   <td className="px-3 py-2">{templateLabel(emailLog.template)}</td>
                   <td className="px-3 py-2">{EMAIL_STATUS_LABELS[emailLog.status]}</td>
                   <td
@@ -262,7 +291,7 @@ export function SentEmailsPage() {
           <button
             type="button"
             disabled={pageIndex === 0}
-            onClick={() => setPageIndex((current) => current - 1)}
+            onClick={() => changePage(-1)}
             className={buttonClassName}
           >
             Anterior
@@ -273,7 +302,7 @@ export function SentEmailsPage() {
           <button
             type="button"
             disabled={pageIndex + 1 >= totalPages}
-            onClick={() => setPageIndex((current) => current + 1)}
+            onClick={() => changePage(1)}
             className={buttonClassName}
           >
             Próxima
