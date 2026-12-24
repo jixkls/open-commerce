@@ -74,6 +74,17 @@ class AdminUserRepositoryIT {
     }
 
     @Test
+    void databaseAcceptsEveryAdminModule() {
+        AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
+                "Manager", "all-modules@example.com", "hash", AdminRole.MANAGER,
+                Set.of(AdminModule.values())));
+
+        AdminUser reloaded = adminUserRepository.findByEmail(manager.getEmail()).orElseThrow();
+
+        assertThat(reloaded.getGrantedModules()).containsExactlyInAnyOrder(AdminModule.values());
+    }
+
+    @Test
     void replacesGrantedModulesInPlaceWithoutBumpingVersionWhenUnchanged() {
         AdminUser manager = adminUserRepository.saveAndFlush(new AdminUser(
                 "Manager", "diff@example.com", "hash", AdminRole.MANAGER,

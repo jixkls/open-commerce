@@ -34,6 +34,10 @@ class AdminAccessPolicyTest {
         assertThat(AdminRole.ADMIN.canManageUsers()).isTrue();
         assertThat(AdminRole.MANAGER.canManageUsers()).isTrue();
         assertThat(AdminRole.OPERATOR.canManageUsers()).isFalse();
+
+        assertThat(AdminRole.ADMIN.authority()).isEqualTo("ROLE_ADMIN");
+        assertThat(AdminRole.MANAGER.authority()).isEqualTo("ROLE_MANAGER");
+        assertThat(AdminRole.OPERATOR.authority()).isEqualTo("ROLE_OPERATOR");
     }
 
     @Test

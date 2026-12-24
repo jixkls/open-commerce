@@ -4,12 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminOnly;
+import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.CanManageUsers;
 import org.opencommerce.identity.RequireModule;
+import org.opencommerce.identity.RequireRole;
+import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.repository.AdminUserRepository;
+import org.opencommerce.identity.service.AdminUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -17,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +39,18 @@ class SecurityRulesIT {
 
     @Autowired
     MockMvcTester mockMvc;
+
+    @Autowired
+    AdminUserRepository adminUserRepository;
+
+    @Autowired
+    AdminUserDetailsService adminUserDetailsService;
+
+    @BeforeEach
+    @AfterEach
+    void cleanAdminUsers() {
+        adminUserRepository.deleteAll();
+    }
 
     @RestController
     static class TestSecuredController {
@@ -54,6 +74,12 @@ class SecurityRulesIT {
         @CanManageUsers
         @GetMapping("/api/admin/test/users")
         String users() {
+            return "ok";
+        }
+
+        @RequireRole(AdminRole.OPERATOR)
+        @GetMapping("/api/admin/test/operator-role")
+        String operatorRole() {
             return "ok";
         }
 
@@ -136,14 +162,58 @@ class SecurityRulesIT {
     void requireModuleChecksGrantedModuleAuthority() {
         assertThat(mockMvc.get().uri("/api/admin/test/coupons")
                 .with(user("m@example.com").authorities(
-                        new SimpleGrantedAuthority("ROLE_MANAGER"),
+                        new SimpleGrantedAuthority(AdminRole.MANAGER.authority()),
                         new SimpleGrantedAuthority(AdminModule.COUPONS.authority()))))
                 .hasStatusOk();
 
         assertThat(mockMvc.get().uri("/api/admin/test/coupons")
                 .with(user("m@example.com").authorities(
-                        new SimpleGrantedAuthority("ROLE_MANAGER"),
+                        new SimpleGrantedAuthority(AdminRole.MANAGER.authority()),
                         new SimpleGrantedAuthority(AdminModule.CATALOG.authority()))))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+    }
+
+    @Test
+    void roleHierarchyGrantsExpectedAccessForLoadedUsers() {
+        adminUserRepository.saveAndFlush(new AdminUser("Admin", "admin-rh@example.com", "hash", AdminRole.ADMIN));
+        adminUserRepository.saveAndFlush(new AdminUser("Manager", "manager-rh@example.com", "hash", AdminRole.MANAGER));
+        adminUserRepository.saveAndFlush(new AdminUser("Operator", "operator-rh@example.com", "hash", AdminRole.OPERATOR));
+
+        UserDetails admin = adminUserDetailsService.loadUserByUsername("admin-rh@example.com");
+        UserDetails manager = adminUserDetailsService.loadUserByUsername("manager-rh@example.com");
+        UserDetails operator = adminUserDetailsService.loadUserByUsername("operator-rh@example.com");
+
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(user(admin))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(user(manager))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(user(operator))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(user("c@example.com").roles("CUSTOMER")))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+
+        assertThat(mockMvc.get().uri("/api/admin/test/operator-role").with(user(admin))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/operator-role").with(user(manager))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/operator-role").with(user(operator))).hasStatusOk();
+
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user(admin))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user(manager))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user(operator)))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user(admin))).hasStatusOk();
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user(manager)))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user(operator)))
                 .hasStatus(403)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
