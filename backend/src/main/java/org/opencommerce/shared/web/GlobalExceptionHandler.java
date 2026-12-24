@@ -2,6 +2,7 @@ package org.opencommerce.shared.web;
 
 import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.NotFoundException;
+import org.opencommerce.shared.error.TooManyAttemptsException;
 import java.net.URI;
 import java.util.List;
 import org.slf4j.Logger;
@@ -59,6 +60,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ProblemDetail> handleBadCredentials() {
         return unauthorized("invalid-credentials", "Invalid credentials", "Invalid email or password");
+    }
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    public ResponseEntity<ProblemDetail> handleTooManyAttempts(TooManyAttemptsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later.");
+        problem.setType(problemType("too-many-attempts"));
+        problem.setTitle("Too many attempts");
+        // Rounded up: retrying any earlier would still be refused.
+        long retryAfterSeconds = Math.max(1, ex.getRetryAfter().plusNanos(999_999_999).toSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds))
+                .body(problem);
     }
 
     @ExceptionHandler(AuthenticationException.class)

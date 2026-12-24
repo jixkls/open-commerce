@@ -55,6 +55,42 @@ describe("LoginPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível entrar. Tente novamente.");
   });
 
+  it.each([
+    ["60", "Muitas tentativas. Tente novamente em 1 minuto."],
+    ["61", "Muitas tentativas. Tente novamente em 2 minutos."],
+    ["3600", "Muitas tentativas. Tente novamente em 60 minutos."],
+  ])("showsRemainingMinutesWhenLocked (Retry-After %s)", async (retryAfter, message) => {
+    stubLogin(async () =>
+      Response.json({ title: "Too Many Requests" }, { status: 429, headers: { "Retry-After": retryAfter } }),
+    );
+
+    await submitCredentials();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+
+  it("asksToTryLaterWhenLockedWithoutRetryAfter", async () => {
+    stubLogin(async () => Response.json({ title: "Too Many Requests" }, { status: 429 }));
+
+    await submitCredentials();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Muitas tentativas. Tente novamente mais tarde.");
+  });
+
+  it("clearsPreviousMessageOnNewSubmission", async () => {
+    let response = Promise.resolve(Response.json({ title: "Too Many Requests" }, { status: 429 }));
+    stubLogin(() => response);
+
+    await submitCredentials();
+    await screen.findByRole("alert");
+
+    response = new Promise<Response>(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("disablesButtonWhileSubmitting", async () => {
     let finish: (response: Response) => void = () => {};
     const loginCalls = stubLogin(() => new Promise<Response>((resolve) => (finish = resolve)));

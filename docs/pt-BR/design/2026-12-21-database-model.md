@@ -737,13 +737,11 @@ stateDiagram-v2
 | `role` | `varchar` | — | Nível de permissão RBAC no painel admin. |
 | `totp_secret_enc` | `varchar` | — | Segredo do app autenticador (2FA) cifrado com SecretCipher. |
 | `recovery_codes` | `jsonb` | — | Lista JSON com os ~8 códigos de emergência do 2FA ({hash, used_at}); evita tabela extra. |
-| `failed_attempts` | `int` | — | Contador de senhas erradas seguidas para o bloqueio progressivo por conta. |
-| `locked_until` | `timestamptz` | — | Até quando a conta fica travada após 5 falhas (1 min, 2 min... até 1 h). |
 | `active` | `boolean` | — | Desativa um ex-funcionário sem apagar o histórico de auditoria dele (soft delete). |
 
-- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
-- **Regras na aplicação:** Último `OWNER` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; bloqueio progressivo após 5 falhas consecutivas.
-- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-2 e do F1-3 entram nas migrações deles. `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
+- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL`
+- **Regras na aplicação:** Último `OWNER` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout`.
+- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 entram na migração dele. `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
 - **Enums:** `role`:
   - `OWNER` — acesso total, incluindo gestão de usuários admin e configurações sensíveis
   - `ADMIN` — gestão completa da loja e operações, exceto gerir contas `OWNER`
@@ -769,23 +767,26 @@ stateDiagram-v2
 
 #### `login_lockout` (`identity`)
 
-- **Para que serve:** Controla bloqueio progressivo por IP no login do admin e limite de envios de código por e-mail/IP do cliente.
+- **Para que serve:** Controla bloqueio progressivo por conta e por IP no login do admin e limite de envios de código por e-mail/IP do cliente.
 - **Por que existe:** Como o MVP não tem Redis, guardar aqui impede força bruta e spam de e-mail mesmo se o backend reiniciar (AUR-19 / AUR-35).
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
 | `id` | `uuid` | `PK` | Identificador único do controle. |
 | `scope_type` | `varchar` | `UK` | Tipo de alvo bloqueado ou limitado por taxa. |
-| `scope_key` | `varchar` | `UK` | Valor do alvo (o endereço IP real vindo da Cloudflare ou o e-mail). |
+| `scope_key` | `varchar` | `UK` | Valor do alvo: o IP real do cliente (IPv6 reduzido ao bloco /64) ou o e-mail digitado, normalizado. |
 | `failed_attempts` | `int` | — | Quantidade de tentativas/envios acumulados na janela atual. |
 | `locked_until` | `timestamptz` | — | Até quando novas tentativas desse IP/e-mail são recusadas. |
 | `window_started_at` | `timestamptz` | — | Início da janela de contagem para resetar automaticamente depois que o tempo passa. |
 
 - **Restrições no banco:** `UNIQUE(scope_type, scope_key)` · `CHECK(failed_attempts >= 0)`
 - **Enums:** `scope_type`:
+  - `ADMIN_EMAIL` — bloqueio progressivo por conta no login do painel admin, pelo e-mail digitado, exista ou não a conta (AUR-19)
   - `ADMIN_IP` — bloqueio progressivo por IP no login do painel admin (AUR-19)
   - `OTP_IP` — limite de solicitações de código OTP por IP do cliente (AUR-35)
   - `OTP_EMAIL` — limite de solicitações/reenvios de código OTP por endereço de e-mail (AUR-35)
+- **Regras na aplicação:** a conta bloqueia na 5ª falha seguida e o IP na 20ª falha em 1 h; o bloqueio começa em 1 min e dobra a cada nova falha, até 1 h. Acertar a senha zera a contagem da conta. Tentativa recusada durante o bloqueio não conta como falha, nem na conta nem no IP. A contagem expira 24 h (conta) ou 1 h (IP) depois do início da janela ou do fim do último bloqueio, o que for mais tarde. Registros parados há mais de 2 dias são apagados.
+- **Nota de implementação:** criada no F1-2 (migração `V7__login_lockout.sql`) com os escopos `ADMIN_EMAIL` e `ADMIN_IP`; os escopos de OTP entram na migração do AUR-35. A contagem por conta fica aqui, e não em `admin_user`, para a resposta ser a mesma quando o e-mail não existe.
 
 #### `spring_session` (`identity`)
 
@@ -814,6 +815,6 @@ stateDiagram-v2
 5. **LGPD sem quebrar `UNIQUE`:** `customer.document` e `customer.email` usam índices únicos parciais (`WHERE anonymized_at IS NULL`) com `CHECK` exigindo preenchimento enquanto não anonimizado.
 6. **Recuperação de 2FA sem tabela `admin_recovery_code`:** os ~8 códigos hasheados de uso único ficam em `admin_user.recovery_codes` (`jsonb`).
 7. **Deduplicação multi-provedor em `webhook_receipt`:** uma única tabela `PK (provider, dedup_key)` em `shared` atende Mercado Pago, Resend, Melhor Envio e Mercado Livre (outros marketplaces entram em entregas posteriores). Cada controller monta sua `dedup_key` (ex.: `event_id` no MP/Resend, `topic:order_id:status` no ML).
-8. **Bloqueio por IP sem Redis (`login_lockout`):** persiste bloqueio progressivo por IP do admin (`AUR-19`) e rate limit de envio de código OTP (`AUR-35`) no Postgres atrás de uma interface, permitindo migração trivial para Redis no futuro.
+8. **Bloqueio de login sem Redis (`login_lockout`):** persiste bloqueio progressivo por conta e por IP do admin (`AUR-19`) e rate limit de envio de código OTP (`AUR-35`) no Postgres atrás de uma interface, permitindo migração trivial para Redis no futuro.
 9. **Parcelas e estorno parcial em `payment`:** `installments` (`smallint`, padrão `1`) serve apenas para exibição (sem tabela de parcelas); `refunded_amount` (`numeric(12,2)`, padrão `0`) suporta estorno parcial e total (`AUR-66`).
 10. **Carrinho anônimo × cliente sem login:** visitantes recebem um `cart` com `customer_id = NULL` e `anonymous_token` em cookie `HttpOnly`; no checkout sem senha, o cliente é criado/reaproveitado por CPF/CNPJ sem expor dados antigos, e um login posterior por código de 6 dígitos funde os carrinhos somando quantidades.
