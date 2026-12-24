@@ -11,11 +11,9 @@ function itemIds(world: WorldDefinition) {
 }
 
 describe("filterWorldForUser", () => {
-  it("ownerAndAdminSeeEverySection", () => {
-    for (const role of ["OWNER", "ADMIN"] as const) {
-      for (const world of DEFAULT_WORLDS) {
-        expect(filterWorldForUser(world, { role, modules: [...ALL_ADMIN_MODULES] })).toEqual(world);
-      }
+  it("adminSeesEverySection", () => {
+    for (const world of DEFAULT_WORLDS) {
+      expect(filterWorldForUser(world, { role: "ADMIN", modules: [...ALL_ADMIN_MODULES] })).toEqual(world);
     }
   });
 
@@ -39,7 +37,7 @@ describe("filterWorldForUser", () => {
     const restrictedOnlyWorld: WorldDefinition = {
       ...storeWorld,
       navSections: [
-        { id: "restricted", label: "Restrita", items: [{ ...storeWorld.navSections[1].items[0], roles: ["OWNER"] }] },
+        { id: "restricted", label: "Restrita", items: [{ ...storeWorld.navSections[1].items[0], roles: ["ADMIN"] }] },
         storeWorld.navSections[0],
       ],
     };

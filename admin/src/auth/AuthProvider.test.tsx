@@ -58,7 +58,7 @@ describe("AuthProvider", () => {
 
   it("becomesAnonymousOnSessionExpiredEvent", async () => {
     stubSession(() =>
-      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "OWNER", modules: [...ALL_ADMIN_MODULES] } }),
+      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] } }),
     );
     renderProbe();
     await screen.findByText("authenticated");

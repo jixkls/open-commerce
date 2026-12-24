@@ -11,26 +11,26 @@ import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
-const OWNER = {
+const ADMIN = {
   id: "9b2f3c1e-0000-4000-8000-000000000001",
-  name: "Ana Dona",
+  name: "Ana Admin",
   email: "ana@loja.com",
-  role: "OWNER" as AdminRole,
+  role: "ADMIN" as AdminRole,
   modules: [...ALL_ADMIN_MODULES] as AdminModule[],
 };
 
 type Responder = (request: Request) => Response;
 type Responders = Record<string, Responder>;
 
-// Answers by "METHOD path"; anything not overridden defaults to a signed-in OWNER.
+// Answers by "METHOD path"; anything not overridden defaults to a signed-in ADMIN.
 function stubApiByPath(
   overrides: Responders = {},
-  role: AdminRole = OWNER.role,
+  role: AdminRole = ADMIN.role,
   modules: readonly AdminModule[] = ALL_ADMIN_MODULES,
 ) {
   const responders: Responders = {
     "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
-    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role, modules } }),
+    "GET /api/admin/auth/session": () => Response.json({ user: { ...ADMIN, role, modules } }),
     ...overrides,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
@@ -105,7 +105,7 @@ describe("App", () => {
   it("loginReturnsToRequestedRoute", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(OWNER),
+      "POST /api/admin/auth/login": () => Response.json(ADMIN),
     });
 
     renderAt("/store/products");
@@ -120,7 +120,7 @@ describe("App", () => {
   it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(OWNER),
+      "POST /api/admin/auth/login": () => Response.json(ADMIN),
     });
 
     render(
@@ -149,8 +149,8 @@ describe("App", () => {
 
     renderAt("/store");
 
-    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
-    expect(screen.getByText("Dono")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 
@@ -161,14 +161,14 @@ describe("App", () => {
     stubApiByPath();
 
     renderAt("/store");
-    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     });
 
     expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
-    expect(screen.queryByText("Ana Dona")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana Admin")).not.toBeInTheDocument();
   });
 
   it("logoutGoesToLoginEvenWhenApiReturns401", async () => {
@@ -186,7 +186,7 @@ describe("App", () => {
     let sessionCalls = 0;
     stubApiByPath({
       "GET /api/admin/auth/session": () =>
-        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: OWNER }),
+        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: ADMIN }),
     });
 
     renderAt("/store");
