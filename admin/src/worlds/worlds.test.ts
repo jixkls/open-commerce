@@ -33,6 +33,11 @@ describe("filterWorldForUser", () => {
     expect(mlIds).toEqual(["overview", "listings", "ml-orders", "questions", "shipments"]);
   });
 
+  it("auditFollowsTheAuditModule", () => {
+    expect(itemIds(filterWorldForUser(storeWorld, { role: "MANAGER", modules: ["ORDERS"] }))).not.toContain("audit");
+    expect(itemIds(filterWorldForUser(storeWorld, { role: "OPERATOR", modules: ["AUDIT"] }))).toContain("audit");
+  });
+
   it("emptySectionsAreRemoved", () => {
     const restrictedOnlyWorld: WorldDefinition = {
       ...storeWorld,

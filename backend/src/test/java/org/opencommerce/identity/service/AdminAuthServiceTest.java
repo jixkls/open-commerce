@@ -32,7 +32,7 @@ class AdminAuthServiceTest {
     private final AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
     private final LoginAttemptTracker loginAttemptTracker = mock(LoginAttemptTracker.class);
     private final AdminAuthService adminAuthService =
-            new AdminAuthService(authenticationManager, null, null, loginAttemptTracker);
+            new AdminAuthService(authenticationManager, null, null, loginAttemptTracker, null);
     private final AdminLoginRequest request = new AdminLoginRequest("Owner@Example.com", "password");
 
     @Test

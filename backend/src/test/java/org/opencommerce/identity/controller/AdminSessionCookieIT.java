@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +47,7 @@ class AdminSessionCookieIT {
     @BeforeEach
     void createAdmin() {
         cleanUp();
-        adminUserRepository.saveAndFlush(
+        AdminUserFixtures.ensure(adminUserRepository,
                 new AdminUser("Admin", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.ADMIN));
     }
 
@@ -54,7 +55,7 @@ class AdminSessionCookieIT {
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
         jdbc.sql("DELETE FROM login_lockout").update();
-        adminUserRepository.deleteAll();
+        AdminUserFixtures.deleteWithoutAuditTrail(jdbc);
     }
 
     @Test

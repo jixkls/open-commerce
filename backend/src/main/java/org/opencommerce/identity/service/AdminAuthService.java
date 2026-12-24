@@ -28,13 +28,26 @@ public class AdminAuthService {
     private final AdminUserRepository adminUserRepository;
     private final AdminUserMapper adminUserMapper;
     private final LoginAttemptTracker loginAttemptTracker;
+    private final AuditLogService auditLogService;
 
     public AdminAuthService(AuthenticationManager authenticationManager, AdminUserRepository adminUserRepository,
-            AdminUserMapper adminUserMapper, LoginAttemptTracker loginAttemptTracker) {
+            AdminUserMapper adminUserMapper, LoginAttemptTracker loginAttemptTracker,
+            AuditLogService auditLogService) {
         this.authenticationManager = authenticationManager;
         this.adminUserRepository = adminUserRepository;
         this.adminUserMapper = adminUserMapper;
         this.loginAttemptTracker = loginAttemptTracker;
+        this.auditLogService = auditLogService;
+    }
+
+    public Authentication login(AdminLoginRequest request, String clientIp) {
+        Authentication authentication = authenticate(request, clientIp);
+        auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGIN);
+        return authentication;
+    }
+
+    public void recordLogout(Authentication authentication) {
+        auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGOUT);
     }
 
     public Authentication authenticate(AdminLoginRequest request, String clientIp) {
