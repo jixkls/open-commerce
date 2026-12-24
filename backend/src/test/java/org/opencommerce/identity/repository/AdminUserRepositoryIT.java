@@ -37,12 +37,12 @@ class AdminUserRepositoryIT {
 
     @Test
     void savesAndFindsByNormalizedEmail() {
-        adminUserRepository.saveAndFlush(new AdminUser("Owner", " Owner@Example.com ", "hash", AdminRole.OWNER));
+        adminUserRepository.saveAndFlush(new AdminUser("Admin", " Admin@Example.com ", "hash", AdminRole.ADMIN));
 
-        AdminUser found = adminUserRepository.findByEmail("owner@example.com").orElseThrow();
+        AdminUser found = adminUserRepository.findByEmail("admin@example.com").orElseThrow();
 
-        assertThat(found.getEmail()).isEqualTo("owner@example.com");
-        assertThat(found.getRole()).isEqualTo(AdminRole.OWNER);
+        assertThat(found.getEmail()).isEqualTo("admin@example.com");
+        assertThat(found.getRole()).isEqualTo(AdminRole.ADMIN);
         assertThat(found.isActive()).isTrue();
     }
 
@@ -122,23 +122,29 @@ class AdminUserRepositoryIT {
     }
 
     @Test
-    void rejectsUnknownRoleInDatabase() {
+    void rejectsUnknownAndLegacyOwnerRolesInDatabase() {
         assertThatThrownBy(() -> jdbc.sql("""
                         INSERT INTO admin_user (id, created_at, updated_at, version, name, email, password_hash, role)
                         VALUES (gen_random_uuid(), now(), now(), 0, 'Root', 'root@example.com', 'hash', 'ROOT')
                         """)
                 .update())
                 .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO admin_user (id, created_at, updated_at, version, name, email, password_hash, role)
+                        VALUES (gen_random_uuid(), now(), now(), 0, 'Owner', 'owner@example.com', 'hash', 'OWNER')
+                        """)
+                .update())
+                .isInstanceOf(DataAccessException.class);
     }
 
     @Test
-    void existsByRoleSeesInactiveOwner() {
-        assertThat(adminUserRepository.existsByRole(AdminRole.OWNER)).isFalse();
+    void existsByRoleSeesInactiveAdmin() {
+        assertThat(adminUserRepository.existsByRole(AdminRole.ADMIN)).isFalse();
 
-        AdminUser owner = adminUserRepository.saveAndFlush(
-                new AdminUser("Inactive Owner", "inactive-owner@example.com", "hash", AdminRole.OWNER));
-        jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", owner.getId()).update();
+        AdminUser admin = adminUserRepository.saveAndFlush(
+                new AdminUser("Inactive Admin", "inactive-admin@example.com", "hash", AdminRole.ADMIN));
+        jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", admin.getId()).update();
 
-        assertThat(adminUserRepository.existsByRole(AdminRole.OWNER)).isTrue();
+        assertThat(adminUserRepository.existsByRole(AdminRole.ADMIN)).isTrue();
     }
 }

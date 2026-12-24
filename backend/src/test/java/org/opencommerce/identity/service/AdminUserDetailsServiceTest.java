@@ -25,24 +25,22 @@ class AdminUserDetailsServiceTest {
     private final AdminUserDetailsService adminUserDetailsService = new AdminUserDetailsService(adminUserRepository);
 
     @Test
-    void ownerAndAdminReceiveRoleAndAllModuleAuthorities() {
-        for (AdminRole role : List.of(AdminRole.OWNER, AdminRole.ADMIN)) {
-            when(adminUserRepository.findByEmail("a@b.com"))
-                    .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", role)));
+    void adminReceivesRoleAndAllModuleAuthorities() {
+        when(adminUserRepository.findByEmail("a@b.com"))
+                .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.ADMIN)));
 
-            UserDetails userDetails = adminUserDetailsService.loadUserByUsername("a@b.com");
+        UserDetails userDetails = adminUserDetailsService.loadUserByUsername("a@b.com");
 
-            List<String> expected = new ArrayList<>();
-            expected.add("ROLE_" + role.name());
-            for (AdminModule module : AdminModule.values()) {
-                expected.add(module.authority());
-            }
-            assertThat(userDetails.getUsername()).isEqualTo("a@b.com");
-            assertThat(userDetails.getPassword()).isEqualTo("hash");
-            assertThat(userDetails.getAuthorities()).extracting(GrantedAuthority::getAuthority)
-                    .containsExactlyInAnyOrderElementsOf(expected);
-            assertThat(userDetails.isEnabled()).isTrue();
+        List<String> expected = new ArrayList<>();
+        expected.add("ROLE_ADMIN");
+        for (AdminModule module : AdminModule.values()) {
+            expected.add(module.authority());
         }
+        assertThat(userDetails.getUsername()).isEqualTo("a@b.com");
+        assertThat(userDetails.getPassword()).isEqualTo("hash");
+        assertThat(userDetails.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(userDetails.isEnabled()).isTrue();
     }
 
     @Test
@@ -76,7 +74,7 @@ class AdminUserDetailsServiceTest {
     @Test
     void looksUpNormalizedEmail() {
         when(adminUserRepository.findByEmail("a@b.com"))
-                .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.OWNER)));
+                .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.ADMIN)));
 
         adminUserDetailsService.loadUserByUsername(" A@B.COM ");
 

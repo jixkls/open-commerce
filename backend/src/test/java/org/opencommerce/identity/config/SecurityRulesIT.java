@@ -7,8 +7,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.AdminOnly;
 import org.opencommerce.identity.CanManageUsers;
-import org.opencommerce.identity.OwnerOrAdmin;
 import org.opencommerce.identity.RequireModule;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,9 +45,9 @@ class SecurityRulesIT {
             return "ok";
         }
 
-        @OwnerOrAdmin
-        @GetMapping("/api/admin/test/managers")
-        String managers() {
+        @AdminOnly
+        @GetMapping("/api/admin/test/admin-only")
+        String adminOnly() {
             return "ok";
         }
 
@@ -100,13 +100,13 @@ class SecurityRulesIT {
     }
 
     @Test
-    void managerAndOperatorAreForbiddenFromOwnerOrAdminRoute() {
-        assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("m@example.com").roles("MANAGER")))
+    void managerAndOperatorAreForbiddenFromAdminOnlyRoute() {
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user("m@example.com").roles("MANAGER")))
                 .hasStatus(403)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
-        assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("op@example.com").roles("OPERATOR")))
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user("op@example.com").roles("OPERATOR")))
                 .hasStatus(403)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
@@ -114,17 +114,13 @@ class SecurityRulesIT {
     }
 
     @Test
-    void adminAndOwnerReachOwnerOrAdminRoute() {
-        assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("a@example.com").roles("ADMIN")))
-                .hasStatusOk();
-        assertThat(mockMvc.get().uri("/api/admin/test/managers").with(user("o@example.com").roles("OWNER")))
+    void adminReachesAdminOnlyRoute() {
+        assertThat(mockMvc.get().uri("/api/admin/test/admin-only").with(user("a@example.com").roles("ADMIN")))
                 .hasStatusOk();
     }
 
     @Test
-    void canManageUsersAllowsOwnerAdminManagerAndDeniesOperator() {
-        assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("o@example.com").roles("OWNER")))
-                .hasStatusOk();
+    void canManageUsersAllowsAdminAndManagerAndDeniesOperator() {
         assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("a@example.com").roles("ADMIN")))
                 .hasStatusOk();
         assertThat(mockMvc.get().uri("/api/admin/test/users").with(user("m@example.com").roles("MANAGER")))

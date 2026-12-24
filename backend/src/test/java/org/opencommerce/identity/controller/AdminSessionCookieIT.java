@@ -44,10 +44,10 @@ class AdminSessionCookieIT {
     JdbcClient jdbc;
 
     @BeforeEach
-    void createOwner() {
+    void createAdmin() {
         cleanUp();
         adminUserRepository.saveAndFlush(
-                new AdminUser("Owner", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.OWNER));
+                new AdminUser("Admin", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.ADMIN));
     }
 
     @AfterEach

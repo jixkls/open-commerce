@@ -12,30 +12,25 @@ class AdminAccessPolicyTest {
 
     @Test
     void enforcesFullRoleManagementMatrix() {
-        assertThat(AdminRole.OWNER.manageableRoles())
-                .containsExactlyInAnyOrder(AdminRole.OWNER, AdminRole.ADMIN, AdminRole.MANAGER, AdminRole.OPERATOR);
         assertThat(AdminRole.ADMIN.manageableRoles())
-                .containsExactlyInAnyOrder(AdminRole.MANAGER, AdminRole.OPERATOR);
+                .containsExactlyInAnyOrder(AdminRole.ADMIN, AdminRole.MANAGER, AdminRole.OPERATOR);
         assertThat(AdminRole.MANAGER.manageableRoles())
                 .containsExactlyInAnyOrder(AdminRole.OPERATOR);
         assertThat(AdminRole.OPERATOR.manageableRoles()).isEmpty();
 
-        assertThat(AdminAccessPolicy.canManageRole(AdminRole.OWNER, null)).isFalse();
+        assertThat(AdminAccessPolicy.canManageRole(AdminRole.ADMIN, null)).isFalse();
         assertThat(AdminAccessPolicy.canManageRole(null, AdminRole.OPERATOR)).isFalse();
-        assertThat(AdminAccessPolicy.canManageRole(AdminRole.ADMIN, AdminRole.ADMIN)).isFalse();
-        assertThat(AdminAccessPolicy.canManageRole(AdminRole.ADMIN, AdminRole.OWNER)).isFalse();
+        assertThat(AdminAccessPolicy.canManageRole(AdminRole.ADMIN, AdminRole.ADMIN)).isTrue();
         assertThat(AdminAccessPolicy.canManageRole(AdminRole.MANAGER, AdminRole.MANAGER)).isFalse();
         assertThat(AdminAccessPolicy.canManageRole(AdminRole.MANAGER, AdminRole.ADMIN)).isFalse();
     }
 
     @Test
     void roleCapabilitiesMatchHierarchy() {
-        assertThat(AdminRole.OWNER.hasAllModules()).isTrue();
         assertThat(AdminRole.ADMIN.hasAllModules()).isTrue();
         assertThat(AdminRole.MANAGER.hasAllModules()).isFalse();
         assertThat(AdminRole.OPERATOR.hasAllModules()).isFalse();
 
-        assertThat(AdminRole.OWNER.canManageUsers()).isTrue();
         assertThat(AdminRole.ADMIN.canManageUsers()).isTrue();
         assertThat(AdminRole.MANAGER.canManageUsers()).isTrue();
         assertThat(AdminRole.OPERATOR.canManageUsers()).isFalse();
@@ -61,15 +56,13 @@ class AdminAccessPolicyTest {
     }
 
     @Test
-    void rejectsExplicitModulesForOwnerAndAdminAssignments() {
+    void rejectsExplicitModulesForAdminAssignments() {
         Set<AdminModule> allModules = EnumSet.allOf(AdminModule.class);
 
-        assertThat(AdminAccessPolicy.canAssign(AdminRole.OWNER, allModules, AdminRole.ADMIN, Set.of())).isTrue();
-        assertThat(AdminAccessPolicy.canAssign(AdminRole.OWNER, allModules, AdminRole.ADMIN, null)).isTrue();
+        assertThat(AdminAccessPolicy.canAssign(AdminRole.ADMIN, allModules, AdminRole.ADMIN, Set.of())).isTrue();
+        assertThat(AdminAccessPolicy.canAssign(AdminRole.ADMIN, allModules, AdminRole.ADMIN, null)).isTrue();
         assertThat(AdminAccessPolicy.canAssign(
-                AdminRole.OWNER, allModules, AdminRole.ADMIN, Set.of(AdminModule.CATALOG))).isFalse();
-        assertThat(AdminAccessPolicy.canAssign(
-                AdminRole.OWNER, allModules, AdminRole.OWNER, Set.of(AdminModule.AUDIT))).isFalse();
+                AdminRole.ADMIN, allModules, AdminRole.ADMIN, Set.of(AdminModule.CATALOG))).isFalse();
     }
 
     @Test
