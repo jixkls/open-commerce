@@ -87,7 +87,7 @@ export interface components {
             modules: ("CATALOG" | "ORDERS" | "CUSTOMERS" | "COUPONS" | "CONTENT" | "EMAILS" | "AUDIT" | "INTEGRATIONS" | "MERCADO_LIVRE")[];
             name: string;
             /** @enum {string} */
-            role: "OWNER" | "ADMIN" | "MANAGER" | "OPERATOR";
+            role: "ADMIN" | "MANAGER" | "OPERATOR";
         };
         StoreMetaResponse: {
             currency: string;

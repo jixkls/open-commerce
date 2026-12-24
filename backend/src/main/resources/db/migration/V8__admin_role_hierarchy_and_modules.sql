@@ -1,7 +1,9 @@
--- Expand admin role hierarchy with MANAGER and add normalized per-user module grants.
+-- Migrate any existing OWNER accounts to ADMIN, expand hierarchy with MANAGER, and add per-user module grants.
+UPDATE admin_user SET role = 'ADMIN' WHERE role = 'OWNER';
+
 ALTER TABLE admin_user
     DROP CONSTRAINT admin_user_role_ck,
-    ADD CONSTRAINT admin_user_role_ck CHECK (role IN ('OWNER', 'ADMIN', 'MANAGER', 'OPERATOR'));
+    ADD CONSTRAINT admin_user_role_ck CHECK (role IN ('ADMIN', 'MANAGER', 'OPERATOR'));
 
 CREATE TABLE admin_user_module (
     admin_user_id uuid        NOT NULL,

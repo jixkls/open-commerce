@@ -39,7 +39,7 @@ public class SecurityConfig {
                                 "/media/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/admin/auth/session").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin/auth/login").permitAll()
-                        .requestMatchers("/api/admin/**").hasAnyRole("OWNER", "ADMIN", "MANAGER", "OPERATOR")
+                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MANAGER", "OPERATOR")
                         .anyRequest().denyAll())
                 .csrf(csrf -> csrf
                         .spa()

@@ -2,7 +2,7 @@ package org.opencommerce.identity;
 
 /**
  * Assignable admin panel modules used to grant scoped access to {@code MANAGER} and {@code OPERATOR} accounts.
- * {@code OWNER} and {@code ADMIN} implicitly hold every module.
+ * {@code ADMIN} implicitly holds every module.
  */
 public enum AdminModule {
     CATALOG,

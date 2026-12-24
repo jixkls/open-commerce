@@ -8,12 +8,12 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * Restricts an admin user-management endpoint to {@code OWNER}, {@code ADMIN}, and {@code MANAGER}.
+ * Restricts an admin user-management endpoint to {@code ADMIN} and {@code MANAGER}.
  * Target-role hierarchy and anti-escalation rules are enforced via {@link AdminAccessPolicy}.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'MANAGER')")
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public @interface CanManageUsers {
 }

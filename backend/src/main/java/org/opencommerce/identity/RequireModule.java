@@ -9,7 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Restricts an admin endpoint to authenticated users holding the given {@link AdminModule} authority.
- * {@code OWNER} and {@code ADMIN} hold every module implicitly; {@code MANAGER} and {@code OPERATOR}
+ * {@code ADMIN} holds every module implicitly; {@code MANAGER} and {@code OPERATOR}
  * must have the module granted in {@code admin_user_module}.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})

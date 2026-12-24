@@ -6,10 +6,9 @@ import java.util.Set;
 
 /**
  * Administrative role hierarchy ordered from highest to lowest privilege:
- * {@code OWNER > ADMIN > MANAGER > OPERATOR}.
+ * {@code ADMIN > MANAGER > OPERATOR}.
  */
 public enum AdminRole {
-    OWNER(4),
     ADMIN(3),
     MANAGER(2),
     OPERATOR(1);
@@ -25,7 +24,7 @@ public enum AdminRole {
     }
 
     public boolean hasAllModules() {
-        return this == OWNER || this == ADMIN;
+        return this == ADMIN;
     }
 
     public boolean canManageUsers() {
@@ -36,7 +35,7 @@ public enum AdminRole {
         if (targetRole == null) {
             return false;
         }
-        return this == OWNER || this.level > targetRole.level;
+        return this == ADMIN || this.level > targetRole.level;
     }
 
     public Set<AdminRole> manageableRoles() {
