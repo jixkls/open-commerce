@@ -16,10 +16,9 @@ export const ALL_ADMIN_MODULES: readonly AdminModule[] = [
   "MERCADO_LIVRE",
 ];
 
-export const USER_MANAGEMENT_ROLES: readonly AdminRole[] = ["OWNER", "ADMIN", "MANAGER"];
+export const USER_MANAGEMENT_ROLES: readonly AdminRole[] = ["ADMIN", "MANAGER"];
 
 export const ROLE_LABELS: Record<AdminRole, string> = {
-  OWNER: "Dono",
   ADMIN: "Administrador",
   MANAGER: "Gerente",
   OPERATOR: "Operador",

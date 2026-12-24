@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devOwner } from "../fixtures/adminLogin";
+import { devAdmin } from "../fixtures/adminLogin";
 import { collectApiResponses } from "../fixtures/apiResponses";
 import { adminUrl } from "../fixtures/urls";
 
@@ -35,7 +35,7 @@ test("wrong password shows a generic error", async ({ page }) => {
 
   await page.goto(`${adminUrl}/login`);
   await expect(page.getByRole("button", { name: "Entrar" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await page.getByLabel("E-mail").fill(devOwner.email);
+  await page.getByLabel("E-mail").fill(devAdmin.email);
   await page.getByLabel("Senha").fill("definitely-not-the-password");
   await page.getByRole("button", { name: "Entrar" }).click();
 
@@ -47,13 +47,13 @@ test("wrong password shows a generic error", async ({ page }) => {
   expect(consoleErrors.filter((text) => !text.includes("401")), "unexpected console errors").toEqual([]);
 });
 
-test("owner logs in, keeps the session on reload and logs out", async ({ page, context }) => {
+test("admin logs in, keeps the session on reload and logs out", async ({ page, context }) => {
   const apiResponses = collectApiResponses(page);
   const consoleErrors = collectConsoleErrors(page);
 
   await page.goto(`${adminUrl}/login`);
-  await page.getByLabel("E-mail").fill(devOwner.email);
-  await page.getByLabel("Senha").fill(devOwner.password);
+  await page.getByLabel("E-mail").fill(devAdmin.email);
+  await page.getByLabel("Senha").fill(devAdmin.password);
   const loginResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/admin/auth/login");
   await page.getByRole("button", { name: "Entrar" }).click();
   const login = await loginResponse;
@@ -66,17 +66,17 @@ test("owner logs in, keeps the session on reload and logs out", async ({ page, c
   expect(sessionCookie?.httpOnly).toBe(true);
 
   await expect(page.locator("h1")).toHaveText(storeName);
-  await expect(page.getByText(devOwner.name)).toBeVisible();
+  await expect(page.getByText(devAdmin.name)).toBeVisible();
 
   const currencyBox = await page.locator("header").getByText("BRL", { exact: true }).boundingBox();
-  const nameBox = await page.getByText(devOwner.name).boundingBox();
+  const nameBox = await page.getByText(devAdmin.name).boundingBox();
   expect(currencyBox, "currency box").not.toBeNull();
   expect(nameBox, "user name box").not.toBeNull();
   expect(
     nameBox!.x - (currencyBox!.x + currencyBox!.width),
     "horizontal gap between the currency and the user name in the header",
   ).toBeGreaterThanOrEqual(24);
-  await expect(page.getByText("Dono", { exact: true })).toBeVisible();
+  await expect(page.getByText("Administrador", { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
