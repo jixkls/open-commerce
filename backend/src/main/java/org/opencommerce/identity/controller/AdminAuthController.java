@@ -53,7 +53,7 @@ public class AdminAuthController {
     AdminUserResponse login(@Valid @RequestBody AdminLoginRequest request,
             @Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        Authentication authentication = adminAuthService.authenticate(request);
+        Authentication authentication = adminAuthService.authenticate(request, httpRequest.getRemoteAddr());
         AdminUserResponse adminUserResponse = adminAuthService.toResponse(authentication);
 
         if (httpRequest.getSession(false) != null) {

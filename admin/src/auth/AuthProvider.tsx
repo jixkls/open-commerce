@@ -9,10 +9,16 @@ export type AuthState =
   | { status: "anonymous" }
   | { status: "authenticated"; user: AdminUser };
 
+export type LoginResult =
+  | "ok"
+  | "invalid"
+  | "failed"
+  | { status: "locked"; retryAfterSeconds: number | undefined };
+
 export interface AuthContextValue {
   state: AuthState;
   reload(): void;
-  login(email: string, password: string): Promise<"ok" | "invalid" | "failed">;
+  login(email: string, password: string): Promise<LoginResult>;
   logout(): Promise<void>;
 }
 
@@ -60,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
     try {
       const { data, response } = await getApi().POST("/api/admin/auth/login", {
         body: { email, password },
@@ -68,6 +74,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data) {
         setState({ status: "authenticated", user: data });
         return "ok";
+      }
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("Retry-After"));
+        return { status: "locked", retryAfterSeconds: seconds > 0 ? seconds : undefined };
       }
       return response.status === 401 ? "invalid" : "failed";
     } catch {
