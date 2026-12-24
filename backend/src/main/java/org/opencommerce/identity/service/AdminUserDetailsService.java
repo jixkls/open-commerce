@@ -27,7 +27,7 @@ public class AdminUserDetailsService implements UserDetailsService {
         AdminUser adminUser = adminUserRepository.findByEmail(AdminUser.normalizeEmail(username))
                 .orElseThrow(() -> new UsernameNotFoundException("Admin user not found"));
         List<GrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(new SimpleGrantedAuthority("ROLE_" + adminUser.getRole().name()));
+        authorities.add(new SimpleGrantedAuthority(adminUser.getRole().authority()));
         for (AdminModule module : adminUser.effectiveModulesSorted()) {
             authorities.add(new SimpleGrantedAuthority(module.authority()));
         }

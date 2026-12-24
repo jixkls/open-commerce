@@ -13,6 +13,8 @@ public enum AdminRole {
     MANAGER(2),
     OPERATOR(1);
 
+    public static final String AUTHORITY_PREFIX = "ROLE_";
+
     private final int level;
 
     AdminRole(int level) {
@@ -21,6 +23,10 @@ public enum AdminRole {
 
     public int level() {
         return level;
+    }
+
+    public String authority() {
+        return AUTHORITY_PREFIX + name();
     }
 
     public boolean hasAllModules() {
