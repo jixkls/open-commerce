@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { FieldChanges } from "../history/FieldChanges";
 import { ACTION_LABELS, ENTITY_LABELS, formatDateTime } from "../history/format";
+import { MAX_STORE_DATE_TIME, storeDateTimeToIso, storeDateTimeToMillis } from "../history/storeDateTime";
 import { getApi } from "../lib/api";
 
 type AuditLogPage = components["schemas"]["AuditLogPageResponse"];
@@ -25,29 +26,35 @@ type State =
   | { status: "error" }
   | { status: "ready"; result: AuditLogPage };
 
-function toInstant(localDateTime: string): string | undefined {
-  return localDateTime ? new Date(localDateTime).toISOString() : undefined;
+type DateField = "from" | "to";
+
+interface DateError {
+  message: string;
+  fields: readonly DateField[];
 }
 
-function toEndOfMinute(localDateTime: string): string | undefined {
-  if (!localDateTime) return undefined;
-  const end = new Date(localDateTime);
-  end.setSeconds(0, 0);
-  end.setMinutes(end.getMinutes() + 1);
-  return end.toISOString();
-}
-
-function isRangeInverted(filters: Filters): boolean {
-  return filters.from !== "" && filters.to !== "" && new Date(filters.from) > new Date(filters.to);
+function validateDates(filters: Filters): DateError | null {
+  const from = filters.from ? storeDateTimeToMillis(filters.from) : undefined;
+  const to = filters.to ? storeDateTimeToMillis(filters.to) : undefined;
+  const invalid: DateField[] = [];
+  if (from === null) invalid.push("from");
+  if (to === null) invalid.push("to");
+  if (invalid.length > 0) {
+    return { message: "Informe uma data válida, até 31/12/9999 23:59.", fields: invalid };
+  }
+  if (from != null && to != null && from > to) {
+    return { message: "A data inicial deve ser anterior ou igual à data final.", fields: ["from", "to"] };
+  }
+  return null;
 }
 
 function toQuery(filters: Filters, page: number): AuditQuery {
   return {
     author: filters.author.trim() || undefined,
-    entityType: filters.entityType.trim() || undefined,
-    action: filters.action.trim().toUpperCase() || undefined,
-    from: toInstant(filters.from),
-    to: toEndOfMinute(filters.to),
+    entityType: filters.entityType || undefined,
+    action: filters.action || undefined,
+    from: filters.from ? storeDateTimeToIso(filters.from) : undefined,
+    to: filters.to ? storeDateTimeToIso(filters.to, 1) : undefined,
     page,
     size: PAGE_SIZE,
   };
@@ -59,9 +66,9 @@ const BUTTON_CLASS =
   "inline-flex min-h-10 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3.5 py-2 text-[13px] font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]";
 
 export function AuditLogPage() {
-  const rangeErrorId = useId();
+  const dateErrorId = useId();
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
-  const [rangeInverted, setRangeInverted] = useState(false);
+  const [dateError, setDateError] = useState<DateError | null>(null);
   const [request, setRequest] = useState({ filters: EMPTY_FILTERS, page: 0 });
   const [state, setState] = useState<State>({ status: "loading" });
   const page = request.page;
@@ -91,29 +98,70 @@ export function AuditLogPage() {
 
   function applyFilters(event: FormEvent) {
     event.preventDefault();
-    const inverted = isRangeInverted(draft);
-    setRangeInverted(inverted);
-    if (!inverted) load(draft, 0);
+    const error = validateDates(draft);
+    setDateError(error);
+    if (!error) load(draft, 0);
   }
 
   function clearFilters() {
     setDraft(EMPTY_FILTERS);
-    setRangeInverted(false);
+    setDateError(null);
     load(EMPTY_FILTERS, 0);
   }
 
-  function field(name: keyof Filters, label: string, type = "text") {
-    const invalid = rangeInverted && (name === "from" || name === "to");
+  function update(name: keyof Filters, value: string) {
+    setDraft((current) => ({ ...current, [name]: value }));
+  }
+
+  function textField(name: "author", label: string) {
     return (
       <label className="flex flex-col gap-1 text-[13px] font-medium text-[var(--ink-secondary)]">
         {label}
         <input
-          type={type}
+          type="text"
           name={name}
           value={draft[name]}
-          onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}
+          onChange={(event) => update(name, event.target.value)}
+          className={INPUT_CLASS}
+        />
+      </label>
+    );
+  }
+
+  function selectField(name: "entityType" | "action", label: string, options: Readonly<Record<string, string>>) {
+    return (
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+        {label}
+        <select
+          name={name}
+          value={draft[name]}
+          onChange={(event) => update(name, event.target.value)}
+          className={INPUT_CLASS}
+        >
+          <option value="">Todos</option>
+          {Object.entries(options).map(([code, optionLabel]) => (
+            <option key={code} value={code}>
+              {optionLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  function dateField(name: DateField, label: string) {
+    const invalid = dateError?.fields.includes(name) ?? false;
+    return (
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-[var(--ink-secondary)]">
+        {label}
+        <input
+          type="datetime-local"
+          name={name}
+          max={MAX_STORE_DATE_TIME}
+          value={draft[name]}
+          onChange={(event) => update(name, event.target.value)}
           aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? rangeErrorId : undefined}
+          aria-describedby={invalid ? dateErrorId : undefined}
           className={INPUT_CLASS}
         />
       </label>
@@ -133,16 +181,17 @@ export function AuditLogPage() {
         role="search"
         aria-label="Filtros da auditoria"
         onSubmit={applyFilters}
+        noValidate
         className="grid gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:grid-cols-2 lg:grid-cols-5"
       >
-        {field("author", "Autor (nome ou e-mail)")}
-        {field("entityType", "Tipo de registro")}
-        {field("action", "Ação")}
-        {field("from", "De", "datetime-local")}
-        {field("to", "Até", "datetime-local")}
-        {rangeInverted && (
-          <p id={rangeErrorId} role="alert" className="text-sm font-medium text-red-700 sm:col-span-2 lg:col-span-5">
-            A data inicial deve ser anterior ou igual à data final.
+        {textField("author", "Autor (nome ou e-mail)")}
+        {selectField("entityType", "Tipo de registro", ENTITY_LABELS)}
+        {selectField("action", "Ação", ACTION_LABELS)}
+        {dateField("from", "De")}
+        {dateField("to", "Até")}
+        {dateError && (
+          <p id={dateErrorId} role="alert" className="text-sm font-medium text-red-700 sm:col-span-2 lg:col-span-5">
+            {dateError.message}
           </p>
         )}
         <div className="flex gap-2 sm:col-span-2 lg:col-span-5">

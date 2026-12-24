@@ -1,7 +1,9 @@
+export const STORE_TIME_ZONE = "America/Sao_Paulo";
+
 const DATE_TIME = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "medium",
-  timeZone: "America/Sao_Paulo",
+  timeZone: STORE_TIME_ZONE,
 });
 
 export function formatDateTime(iso: string): string {

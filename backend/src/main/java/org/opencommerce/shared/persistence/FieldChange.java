@@ -2,6 +2,7 @@ package org.opencommerce.shared.persistence;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,9 @@ public record FieldChange(
     }
 
     private static String render(Object value) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal.toPlainString();
+        }
         return value == null ? null : String.valueOf(value);
     }
 }

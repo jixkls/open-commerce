@@ -49,7 +49,7 @@ public class AuditLogQueries {
             where.and(AUTHOR.email.containsIgnoreCase(author).or(AUTHOR.name.containsIgnoreCase(author)));
         }
         if (hasText(search.entityType())) {
-            where.and(ENTRY.entityType.equalsIgnoreCase(search.entityType().strip()));
+            where.and(ENTRY.entityType.eq(search.entityType().strip()));
         }
         if (search.entityId() != null) {
             where.and(ENTRY.entityId.eq(search.entityId()));

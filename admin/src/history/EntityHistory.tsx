@@ -24,14 +24,15 @@ const KIND_LABELS: Record<EntityRevision["kind"], string> = {
   DELETED: "Removido",
 };
 
-type State =
+type State = { id: string } & (
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; revisions: EntityRevision[] };
+  | { status: "ready"; revisions: EntityRevision[] }
+);
 
 export function EntityHistory({ id, load, fieldLabels, title = "Histórico de alterações" }: EntityHistoryProps) {
   const titleId = useId();
-  const [state, setState] = useState<State>({ status: "loading" });
+  const [loaded, setLoaded] = useState<State>({ id, status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const loadRef = useRef(load);
 
@@ -39,10 +40,12 @@ export function EntityHistory({ id, load, fieldLabels, title = "Histórico de al
     loadRef.current = load;
   });
 
+  const state: State = loaded.id === id ? loaded : { id, status: "loading" };
+
   const reload = useCallback(() => {
-    setState({ status: "loading" });
+    setLoaded({ id, status: "loading" });
     setAttempt((current) => current + 1);
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,10 +53,10 @@ export function EntityHistory({ id, load, fieldLabels, title = "Histórico de al
     loadRef
       .current(id)
       .then((revisions) => {
-        if (!cancelled) setState({ status: "ready", revisions });
+        if (!cancelled) setLoaded({ id, status: "ready", revisions });
       })
       .catch(() => {
-        if (!cancelled) setState({ status: "error" });
+        if (!cancelled) setLoaded({ id, status: "error" });
       });
 
     return () => {
