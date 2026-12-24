@@ -3,22 +3,34 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { AdminApp } from "./App";
+import { ALL_ADMIN_MODULES } from "./auth/roles";
+import type { AdminModule, AdminRole } from "./auth/roles";
 import { getApi, SESSION_EXPIRED_EVENT } from "./lib/api";
 import { RouteGuard } from "./shell/RouteGuard";
 import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
-const OWNER = { id: "9b2f3c1e-0000-4000-8000-000000000001", name: "Ana Dona", email: "ana@loja.com", role: "OWNER" };
+const ADMIN = {
+  id: "9b2f3c1e-0000-4000-8000-000000000001",
+  name: "Ana Admin",
+  email: "ana@loja.com",
+  role: "ADMIN" as AdminRole,
+  modules: [...ALL_ADMIN_MODULES] as AdminModule[],
+};
 
 type Responder = (request: Request) => Response;
 type Responders = Record<string, Responder>;
 
-// Answers by "METHOD path"; anything not overridden defaults to a signed-in OWNER.
-function stubApiByPath(overrides: Responders = {}, role = OWNER.role) {
+// Answers by "METHOD path"; anything not overridden defaults to a signed-in ADMIN.
+function stubApiByPath(
+  overrides: Responders = {},
+  role: AdminRole = ADMIN.role,
+  modules: readonly AdminModule[] = ALL_ADMIN_MODULES,
+) {
   const responders: Responders = {
     "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
-    "GET /api/admin/auth/session": () => Response.json({ user: { ...OWNER, role } }),
+    "GET /api/admin/auth/session": () => Response.json({ user: { ...ADMIN, role, modules } }),
     ...overrides,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
@@ -93,7 +105,7 @@ describe("App", () => {
   it("loginReturnsToRequestedRoute", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(OWNER),
+      "POST /api/admin/auth/login": () => Response.json(ADMIN),
     });
 
     renderAt("/store/products");
@@ -108,7 +120,7 @@ describe("App", () => {
   it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(OWNER),
+      "POST /api/admin/auth/login": () => Response.json(ADMIN),
     });
 
     render(
@@ -137,8 +149,8 @@ describe("App", () => {
 
     renderAt("/store");
 
-    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
-    expect(screen.getByText("Dono")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 
@@ -149,14 +161,14 @@ describe("App", () => {
     stubApiByPath();
 
     renderAt("/store");
-    expect(await screen.findByText("Ana Dona")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     });
 
     expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
-    expect(screen.queryByText("Ana Dona")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana Admin")).not.toBeInTheDocument();
   });
 
   it("logoutGoesToLoginEvenWhenApiReturns401", async () => {
@@ -174,7 +186,7 @@ describe("App", () => {
     let sessionCalls = 0;
     stubApiByPath({
       "GET /api/admin/auth/session": () =>
-        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: OWNER }),
+        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: ADMIN }),
     });
 
     renderAt("/store");
@@ -343,7 +355,7 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
   });
 
-  it("ownerOpensTheAuditPage", async () => {
+  it("adminOpensTheAuditPage", async () => {
     stubApiByPath({
       "GET /api/admin/audit": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     });
@@ -354,8 +366,8 @@ describe("App", () => {
     expect(await screen.findByText("Nenhum registro encontrado.")).toBeInTheDocument();
   });
 
-  it("operatorDoesNotSeeNorOpenTheAuditPage", async () => {
-    const fetchStub = stubApiByPath({}, "OPERATOR");
+  it("userWithoutAuditModuleDoesNotSeeNorOpenTheAuditPage", async () => {
+    const fetchStub = stubApiByPath({}, "MANAGER", ["ORDERS"]);
 
     renderAt("/store/audit");
 
@@ -389,7 +401,7 @@ describe("App", () => {
   });
 
   it("operatorOpeningCouponsUrlLandsOnWorldOverview", async () => {
-    stubApiByPath({}, "OPERATOR");
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
 
     renderAt("/store/coupons");
 
@@ -397,13 +409,27 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
   });
 
-  it("operatorNavigationHasNoCouponsLink", async () => {
-    stubApiByPath({}, "OPERATOR");
+  it("operatorNavigationShowsOnlyGrantedModules", async () => {
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
 
     renderAt("/store");
 
     const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
     expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Usuários/i })).not.toBeInTheDocument();
+  });
+
+  it("managerSeesGerenteLabelUsersAndGrantedModulesOnly", async () => {
+    stubApiByPath({}, "MANAGER", ["CATALOG", "ORDERS"]);
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Gerente")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Produtos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Usuários/i })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 

@@ -68,11 +68,11 @@ class DevProfileIT {
     AdminUserRepository adminUserRepository;
 
     @Test
-    void devProfileCreatesTheDevelopmentOwner() {
-        assertThat(adminUserRepository.findByEmail("owner@example.com"))
+    void devProfileCreatesTheDevelopmentAdmin() {
+        assertThat(adminUserRepository.findByEmail("admin@example.com"))
                 .get()
                 .extracting("role")
-                .isEqualTo(AdminRole.OWNER);
+                .isEqualTo(AdminRole.ADMIN);
     }
 
     @Test

@@ -68,6 +68,7 @@ erDiagram
     orders ||--o{ shipment : "shipments"
     shipment ||--|{ shipment_event : "append-only"
 
+    admin_user ||--o{ admin_user_module : "modules"
     admin_user ||--o{ audit_log : "append-only"
     admin_user ||--o{ stock_movement : "manual"
     admin_user ||--o{ payment_status_history : "manual"
@@ -102,7 +103,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Complete table catalog (33 entities)
+## 4. Complete table catalog (34 entities)
 
 ### Catalog & Stock (`catalog`)
 
@@ -725,8 +726,8 @@ stateDiagram-v2
 
 #### `admin_user` (`identity`) — soft delete
 
-- **Purpose:** Staff accounts for the admin panel (OWNER, ADMIN, OPERATOR) with strong passwords and mandatory 2FA.
-- **Why it exists:** Separate from customer due to Argon2id passwords, RBAC roles, mandatory TOTP 2FA, and last-OWNER protection.
+- **Purpose:** Staff accounts for the admin panel (ADMIN, MANAGER, OPERATOR) with strong passwords and mandatory 2FA.
+- **Why it exists:** Separate from customer due to Argon2id passwords, RBAC roles, mandatory TOTP 2FA, and last-ADMIN protection.
 
 | Column | Type | Key | Description |
 |---|---|---|---|
@@ -737,17 +738,39 @@ stateDiagram-v2
 | `role` | `varchar` | — | RBAC role in the admin panel. |
 | `totp_secret_enc` | `varchar` | — | AES-256-GCM encrypted TOTP authenticator secret. |
 | `recovery_codes` | `jsonb` | — | JSON array of ~8 hashed single-use 2FA recovery codes ({hash, used_at}). |
-| `failed_attempts` | `int` | — | Consecutive failed login count for account lockout. |
-| `locked_until` | `timestamptz` | — | Account lock expiration after 5 failures (1m doubling up to 1h). |
 | `active` | `boolean` | — | Soft-delete flag preserving historical audit trails. |
 
-- **Database constraints:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
-- **Application rules:** Last active `OWNER` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; progressive lockout after 5 consecutive failures.
-- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-2 and F1-3 columns arrive in their own migrations. `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
+- **Database constraints:** `UNIQUE(email)` · `name NOT NULL`
+- **Application rules:** Last active `ADMIN` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; the progressive lockout lives in `login_lockout`.
+- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-3 columns arrive in their own migration; `OWNER` was migrated to `ADMIN`, and the `MANAGER` role and `admin_user_module` table were added in F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
 - **Enums:** `role`:
-  - `OWNER` — full access, including managing admin users and sensitive settings
-  - `ADMIN` — full store management and operations, excluding `OWNER` accounts
-  - `OPERATOR` — day-to-day operations (catalog, stock, orders, and shipments)
+  - `ADMIN` — level 3: full access (all modules implicit), manages any role while preserving the last active admin
+  - `MANAGER` — level 2: modules granted in `admin_user_module`, manages `OPERATOR` within own modules
+  - `OPERATOR` — level 1: operations restricted to modules granted in `admin_user_module`, no user management
+
+#### `admin_user_module` (`identity`)
+
+- **Purpose:** Stores the modules explicitly granted to each `MANAGER` or `OPERATOR` account (granular per-module authorization).
+- **Why it exists:** Enforces integrity in the database (`PK`, `FK RESTRICT`, `CHECK`) instead of using `jsonb` or an explosion of fixed roles; `ADMIN` stores zero rows because they implicitly hold every module.
+
+| Column | Type | Key | Description |
+|---|---|---|---|
+| `admin_user_id` | `uuid` | `PK,FK` | Admin user granted the module. |
+| `module` | `varchar(40)` | `PK` | Granted module identifier. |
+
+- **Database constraints:** `Composite PK (admin_user_id, module)` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(module IN ('CATALOG', 'ORDERS', 'CUSTOMERS', 'COUPONS', 'CONTENT', 'EMAILS', 'AUDIT', 'INTEGRATIONS', 'MERCADO_LIVRE'))`
+- **Application rules:** `ADMIN` stores zero rows (implicit access to all modules); `MANAGER` and `OPERATOR` may only hold a subset of the assigning actor's effective modules (`AdminAccessPolicy`).
+- **Implementation note:** created in F1-8 (migration `V8__admin_role_hierarchy_and_modules.sql`).
+- **Enums:** `module`:
+  - `CATALOG` — products, categories, and stock
+  - `ORDERS` — orders and shipments
+  - `CUSTOMERS` — customers and LGPD
+  - `COUPONS` — discount coupons
+  - `CONTENT` — banners, blog, and 301 redirects
+  - `EMAILS` — sent emails and resend
+  - `AUDIT` — audit log and history lookup
+  - `INTEGRATIONS` — external connections and integrations
+  - `MERCADO_LIVRE` — Mercado Livre channel (listings, orders, questions, and shipments)
 
 #### `audit_log` (`identity`) — append-only
 
@@ -769,23 +792,26 @@ stateDiagram-v2
 
 #### `login_lockout` (`identity`)
 
-- **Purpose:** Tracks progressive IP lockouts for admin login and email/IP rate limits for customer OTP requests.
+- **Purpose:** Tracks progressive account and IP lockouts for admin login and email/IP rate limits for customer OTP requests.
 - **Why it exists:** Without Redis in MVP, persists brute-force and OTP-spam protection across restarts (AUR-19 / AUR-35). Easily swappable to Redis later behind an interface.
 
 | Column | Type | Key | Description |
 |---|---|---|---|
 | `id` | `uuid` | `PK` | Unique lockout record ID. |
 | `scope_type` | `varchar` | `UK` | Bucket type for lockout or rate limiting. |
-| `scope_key` | `varchar` | `UK` | Target value (trusted client IP or email address). |
+| `scope_key` | `varchar` | `UK` | Target value: the real client IP (IPv6 reduced to its /64 block) or the typed email, normalized. |
 | `failed_attempts` | `int` | — | Accumulated failures/requests in the active window. |
 | `locked_until` | `timestamptz` | — | Lockout expiration timestamp. |
 | `window_started_at` | `timestamptz` | — | Start of the counting window for automatic reset. |
 
 - **Database constraints:** `UNIQUE(scope_type, scope_key)` · `CHECK(failed_attempts >= 0)`
 - **Enums:** `scope_type`:
+  - `ADMIN_EMAIL` — progressive account lockout for admin login, by typed email, whether or not the account exists (AUR-19)
   - `ADMIN_IP` — progressive IP lockout for admin login (AUR-19)
   - `OTP_IP` — customer OTP request rate limit per IP (AUR-35)
   - `OTP_EMAIL` — customer OTP request/resend rate limit per email address (AUR-35)
+- **Application rules:** the account locks on the 5th consecutive failure and the IP on the 20th failure within 1 h; the lock starts at 1 min and doubles on each further failure, up to 1 h. A correct password clears the account count. An attempt refused during a lock does not count as a failure, neither for the account nor for the IP. The count expires 24 h (account) or 1 h (IP) after the window start or the end of the last lock, whichever is later. Records untouched for more than 2 days are deleted.
+- **Implementation note:** created in F1-2 (migration `V7__login_lockout.sql`) with the `ADMIN_EMAIL` and `ADMIN_IP` scopes; the OTP scopes arrive in the AUR-35 migration. The account count lives here, not in `admin_user`, so the response is the same when the email does not exist.
 
 #### `spring_session` (`identity`)
 
@@ -814,6 +840,7 @@ stateDiagram-v2
 5. **LGPD without breaking `UNIQUE`:** `customer.document` and `customer.email` use partial unique indexes (`WHERE anonymized_at IS NULL`) plus a `CHECK` requiring both while not anonymized.
 6. **2FA recovery codes without `admin_recovery_code`:** the ~8 hashed single-use recovery codes live inside `admin_user.recovery_codes` (`jsonb`).
 7. **Multi-provider deduplication via `webhook_receipt`:** a single table `PK (provider, dedup_key)` in `shared` covers Mercado Pago, Resend, Melhor Envio, and Mercado Livre (additional marketplaces are deferred to later releases). Each controller builds its own `dedup_key` (e.g. native `event_id` for MP/Resend, `topic:order_id:status` for ML).
-8. **IP lockouts without Redis (`login_lockout`):** persists progressive admin IP lockouts (`AUR-19`) and customer OTP rate limits (`AUR-35`) in PostgreSQL behind an interface, making a future Redis swap trivial.
+8. **Login lockouts without Redis (`login_lockout`):** persists progressive admin account and IP lockouts (`AUR-19`) and customer OTP rate limits (`AUR-35`) in PostgreSQL behind an interface, making a future Redis swap trivial.
 9. **Installments & partial refunds on `payment`:** `installments` (`smallint`, default `1`) is stored for display only (never an installments table); `refunded_amount` (`numeric(12,2)`, default `0`) supports partial and full refunds (`AUR-66`).
 10. **Anonymous cart × passwordless customer:** browsing visitors get a `cart` with `customer_id = NULL` and an `anonymous_token` in an `HttpOnly` cookie; checkout creates or reuses a passwordless `customer` by CPF/CNPJ without leaking prior profile data, and logging in later via 6-digit email OTP merges both carts by summing SKU quantities.
+11. **Role hierarchy and assignable modules (`admin_user_module`, AUR-85):** removes the redundant `OWNER` role and adopts a strict hierarchy `ADMIN > MANAGER > OPERATOR` (with bootstrap and last-active `ADMIN` protection), separating **who manages whom** (`AdminRole`) from **what they access** (`AdminModule`). Grants for `MANAGER` and `OPERATOR` live in the normalized `admin_user_module` table with `PK (admin_user_id, module)`, `FK ON DELETE RESTRICT`, and `CHECK`, avoiding unvalidated `jsonb` and enforcing anti-escalation delegation via `AdminAccessPolicy`.

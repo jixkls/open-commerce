@@ -3,7 +3,8 @@ package org.opencommerce.identity.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import java.util.UUID;
-import org.opencommerce.identity.OwnerOrAdmin;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.RequireModule;
 import org.opencommerce.identity.service.AdminUserHistoryService;
 import org.opencommerce.shared.persistence.EntityRevision;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @RestController
 @RequestMapping("/api/admin/users")
-@OwnerOrAdmin
+@RequireModule(AdminModule.AUDIT)
 public class AdminUserController {
 
     private final AdminUserHistoryService adminUserHistoryService;

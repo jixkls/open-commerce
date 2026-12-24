@@ -8,12 +8,15 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,8 +41,9 @@ class AdminAuthIT {
     private static final String SESSION_COOKIE = "SESSION";
     private static final String CSRF_COOKIE = "XSRF-TOKEN";
     private static final String CSRF_HEADER = "X-XSRF-TOKEN";
-    private static final String OWNER_EMAIL = "owner@example.com";
-    private static final String OWNER_PASSWORD = "correct-horse-battery";
+    private static final String ADMIN_EMAIL = "admin@example.com";
+    private static final String ADMIN_PASSWORD = "correct-horse-battery";
+    private static final String MANAGER_EMAIL = "manager@example.com";
     private static final String INACTIVE_EMAIL = "inactive@example.com";
     private static final String PROBLEM_PREFIX = "https://open-commerce.dev/problems/";
 
@@ -55,24 +59,24 @@ class AdminAuthIT {
     @Autowired
     JdbcClient jdbc;
 
-    // Admin users are created once and kept: audit_log references them with ON DELETE RESTRICT and is append-only.
     @BeforeEach
     void createUsers() {
         cleanUp();
-        String passwordHash = passwordEncoder.encode(OWNER_PASSWORD);
-        if (adminUserRepository.findByEmail(OWNER_EMAIL).isEmpty()) {
-            adminUserRepository.saveAndFlush(new AdminUser("Owner", OWNER_EMAIL, passwordHash, AdminRole.OWNER));
-        }
-        if (adminUserRepository.findByEmail(INACTIVE_EMAIL).isEmpty()) {
-            AdminUser inactiveUser = adminUserRepository.saveAndFlush(
-                    new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
-            jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
-        }
+        String passwordHash = passwordEncoder.encode(ADMIN_PASSWORD);
+        AdminUserFixtures.ensure(adminUserRepository,
+                new AdminUser("Admin", ADMIN_EMAIL, passwordHash, AdminRole.ADMIN));
+        AdminUserFixtures.ensure(adminUserRepository, new AdminUser("Manager", MANAGER_EMAIL, passwordHash,
+                AdminRole.MANAGER, Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
+        AdminUser inactiveUser = adminUserRepository.saveAndFlush(
+                new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
+        jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
     }
 
     @AfterEach
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
+        jdbc.sql("DELETE FROM login_lockout").update();
+        AdminUserFixtures.deleteWithoutAuditTrail(jdbc);
     }
 
     @Test
@@ -85,33 +89,55 @@ class AdminAuthIT {
 
     @Test
     void loginWithValidCredentialsReturnsUserAndStartsSession() {
-        MvcTestResult result = login(OWNER_EMAIL, OWNER_PASSWORD, null);
+        MvcTestResult result = login(ADMIN_EMAIL, ADMIN_PASSWORD, null);
 
         assertThat(result).hasStatusOk();
-        assertThat(result).bodyJson().extractingPath("$.email").isEqualTo(OWNER_EMAIL);
-        assertThat(result).bodyJson().extractingPath("$.name").isEqualTo("Owner");
-        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("OWNER");
+        assertThat(result).bodyJson().extractingPath("$.email").isEqualTo(ADMIN_EMAIL);
+        assertThat(result).bodyJson().extractingPath("$.name").isEqualTo("Admin");
+        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("ADMIN");
+        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
+                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
         assertThat(result).bodyText().doesNotContain("password");
 
         Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(OWNER_EMAIL);
+                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(ADMIN_EMAIL);
+        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
+                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
         assertThat(jdbc.sql("SELECT principal_name FROM spring_session").query(String.class).list())
-                .containsExactly(OWNER_EMAIL);
+                .containsExactly(ADMIN_EMAIL);
+    }
+
+    @Test
+    void loginWithManagerReturnsOnlyGrantedModules() {
+        MvcTestResult result = login(MANAGER_EMAIL, ADMIN_PASSWORD, null);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("MANAGER");
+        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS");
+
+        Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
+        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
+                .containsExactly("CATALOG", "ORDERS");
     }
 
     @Test
     void loginAcceptsEmailWithUppercaseAndSpaces() {
-        MvcTestResult result = login("  OWNER@Example.COM ", OWNER_PASSWORD, null);
+        MvcTestResult result = login("  ADMIN@Example.COM ", ADMIN_PASSWORD, null);
 
-        assertThat(result).hasStatusOk().bodyJson().extractingPath("$.email").isEqualTo(OWNER_EMAIL);
+        assertThat(result).hasStatusOk().bodyJson().extractingPath("$.email").isEqualTo(ADMIN_EMAIL);
     }
 
     @Test
     void wrongPasswordUnknownEmailAndInactiveUserGetTheSame401() {
-        MvcTestResult wrongPassword = login(OWNER_EMAIL, "wrong-password", null);
-        MvcTestResult unknownEmail = login("nobody@example.com", OWNER_PASSWORD, null);
-        MvcTestResult inactiveUser = login(INACTIVE_EMAIL, OWNER_PASSWORD, null);
+        MvcTestResult wrongPassword = login(ADMIN_EMAIL, "wrong-password", null);
+        MvcTestResult unknownEmail = login("nobody@example.com", ADMIN_PASSWORD, null);
+        MvcTestResult inactiveUser = login(INACTIVE_EMAIL, ADMIN_PASSWORD, null);
 
         assertThat(wrongPassword).hasStatus(401).bodyJson()
                 .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "invalid-credentials");
@@ -126,31 +152,31 @@ class AdminAuthIT {
     @Test
     void loginWithoutCsrfTokenIsForbidden() {
         assertThat(mockMvc.post().uri("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(loginJson(OWNER_EMAIL, OWNER_PASSWORD)))
+                .content(loginJson(ADMIN_EMAIL, ADMIN_PASSWORD)))
                 .hasStatus(403);
     }
 
     @Test
     void blankOrInvalidLoginInputReturns400() {
-        assertThat(login("", OWNER_PASSWORD, null)).hasStatus(400).bodyJson().extractingPath("$.errors").isNotNull();
-        assertThat(login("not-an-email", OWNER_PASSWORD, null)).hasStatus(400)
+        assertThat(login("", ADMIN_PASSWORD, null)).hasStatus(400).bodyJson().extractingPath("$.errors").isNotNull();
+        assertThat(login("not-an-email", ADMIN_PASSWORD, null)).hasStatus(400)
                 .bodyJson().extractingPath("$.errors").isNotNull();
-        assertThat(login(OWNER_EMAIL, "", null)).hasStatus(400).bodyJson().extractingPath("$.errors").isNotNull();
+        assertThat(login(ADMIN_EMAIL, "", null)).hasStatus(400).bodyJson().extractingPath("$.errors").isNotNull();
     }
 
     @Test
     void storedPasswordIsArgon2idHash() {
         String storedHash = jdbc.sql("SELECT password_hash FROM admin_user WHERE email = :email")
-                .param("email", OWNER_EMAIL).query(String.class).single();
+                .param("email", ADMIN_EMAIL).query(String.class).single();
 
         assertThat(storedHash).startsWith("$argon2id$");
     }
 
     @Test
     void loginAgainReplacesThePreviousSession() {
-        Cookie firstSession = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        Cookie firstSession = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
 
-        MvcTestResult secondLogin = login(OWNER_EMAIL, OWNER_PASSWORD, firstSession);
+        MvcTestResult secondLogin = login(ADMIN_EMAIL, ADMIN_PASSWORD, firstSession);
 
         assertThat(secondLogin).hasStatusOk();
         Cookie secondSession = secondLogin.getResponse().getCookie(SESSION_COOKIE);
@@ -159,12 +185,12 @@ class AdminAuthIT {
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(firstSession))
                 .hasStatusOk().bodyJson().doesNotHavePath("$.user");
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(secondSession))
-                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(OWNER_EMAIL);
+                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(ADMIN_EMAIL);
     }
 
     @Test
     void logoutEndsTheSession() {
-        Cookie sessionCookie = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
         String csrfToken = csrfToken();
 
         MvcTestResult logout = mockMvc.post().uri("/api/admin/auth/logout")
@@ -183,7 +209,7 @@ class AdminAuthIT {
     @Test
     void loginAndLogoutAreRecordedInTheAuditLog() {
         Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Cookie sessionCookie = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
         String csrfToken = csrfToken();
         assertThat(auditActionsSince(start)).containsExactly("ADMIN_LOGIN");
 
@@ -192,33 +218,33 @@ class AdminAuthIT {
                 .hasStatus(204);
 
         assertThat(auditActionsSince(start)).containsExactlyInAnyOrder("ADMIN_LOGIN", "ADMIN_LOGOUT");
-        UUID ownerId = adminUserRepository.findByEmail(OWNER_EMAIL).orElseThrow().getId();
+        UUID adminId = adminUserRepository.findByEmail(ADMIN_EMAIL).orElseThrow().getId();
         assertThat(jdbc.sql("""
                         SELECT DISTINCT admin_user_id FROM audit_log WHERE occurred_at >= :start
                         """)
                 .param("start", Timestamp.from(start)).query(UUID.class).list())
-                .containsExactly(ownerId);
+                .containsExactly(adminId);
         assertThat(jdbc.sql("""
                         SELECT DISTINCT entity_type || ':' || entity_id FROM audit_log WHERE occurred_at >= :start
                         """)
                 .param("start", Timestamp.from(start)).query(String.class).list())
-                .containsExactly("AdminUser:" + ownerId);
+                .containsExactly("AdminUser:" + adminId);
     }
 
     @Test
     void failedLoginsAreNotRecordedInTheAuditLog() {
         Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
-        assertThat(login(OWNER_EMAIL, "wrong-password", null)).hasStatus(401);
-        assertThat(login("nobody@example.com", OWNER_PASSWORD, null)).hasStatus(401);
-        assertThat(login(INACTIVE_EMAIL, OWNER_PASSWORD, null)).hasStatus(401);
+        assertThat(login(ADMIN_EMAIL, "wrong-password", null)).hasStatus(401);
+        assertThat(login("nobody@example.com", ADMIN_PASSWORD, null)).hasStatus(401);
+        assertThat(login(INACTIVE_EMAIL, ADMIN_PASSWORD, null)).hasStatus(401);
 
         assertThat(auditActionsSince(start)).isEmpty();
     }
 
     @Test
     void deletedSessionCookieIsTreatedAsLoggedOut() {
-        Cookie sessionCookie = login(OWNER_EMAIL, OWNER_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
         jdbc.sql("DELETE FROM spring_session").update();
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))

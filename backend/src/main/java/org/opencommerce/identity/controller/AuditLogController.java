@@ -5,7 +5,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import java.util.UUID;
-import org.opencommerce.identity.OwnerOrAdmin;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.RequireModule;
 import org.opencommerce.identity.dto.AuditLogPageResponse;
 import org.opencommerce.identity.dto.AuditLogSearch;
 import org.opencommerce.identity.service.AuditLogService;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @RestController
 @RequestMapping("/api/admin/audit")
-@OwnerOrAdmin
+@RequireModule(AdminModule.AUDIT)
 public class AuditLogController {
 
     static final int MAX_PAGE_SIZE = 100;

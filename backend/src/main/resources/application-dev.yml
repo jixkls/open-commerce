@@ -11,10 +11,10 @@ spring:
 opencommerce:
   admin:
     bootstrap:
-      # Public development-only owner credentials. Never use in production.
-      email: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL:owner@example.com}
-      name: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME:Dono (dev)}
-      password: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD:dev-owner-password}
+      # Public development-only admin credentials. Never use in production.
+      email: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL:admin@example.com}
+      name: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME:Admin (dev)}
+      password: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD:dev-admin-password}
   security:
     # Public development-only 32-byte AES-256 key. Never use in production.
     encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}

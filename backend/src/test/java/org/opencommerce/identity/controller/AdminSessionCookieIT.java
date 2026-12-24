@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,17 +46,17 @@ class AdminSessionCookieIT {
 
     // The owner is kept: the login is recorded in audit_log, which references it with ON DELETE RESTRICT.
     @BeforeEach
-    void createOwner() {
+    void createAdmin() {
         cleanUp();
-        if (adminUserRepository.findByEmail(OWNER_EMAIL).isEmpty()) {
-            adminUserRepository.saveAndFlush(
-                    new AdminUser("Owner", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.OWNER));
-        }
+        AdminUserFixtures.ensure(adminUserRepository,
+                new AdminUser("Admin", OWNER_EMAIL, passwordEncoder.encode(OWNER_PASSWORD), AdminRole.ADMIN));
     }
 
     @AfterEach
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
+        jdbc.sql("DELETE FROM login_lockout").update();
+        AdminUserFixtures.deleteWithoutAuditTrail(jdbc);
     }
 
     @Test

@@ -12,6 +12,12 @@ const ERROR_MESSAGES = {
   failed: "Não foi possível entrar. Tente novamente.",
 } as const;
 
+function lockedMessage(retryAfterSeconds: number | undefined): string {
+  if (retryAfterSeconds === undefined) return "Muitas tentativas. Tente novamente mais tarde.";
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  return `Muitas tentativas. Tente novamente em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
+}
+
 export function LoginPage({ storeName }: { storeName: string }) {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -19,18 +25,18 @@ export function LoginPage({ storeName }: { storeName: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<keyof typeof ERROR_MESSAGES>();
+  const [errorMessage, setErrorMessage] = useState<string>();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setError(undefined);
+    setErrorMessage(undefined);
     const result = await login(email, password);
     if (result === "ok") {
       const from = (location.state as { from?: unknown } | null)?.from;
       navigate(safeReturnPath(from), { replace: true });
     } else {
-      setError(result);
+      setErrorMessage(typeof result === "string" ? ERROR_MESSAGES[result] : lockedMessage(result.retryAfterSeconds));
       setSubmitting(false);
     }
   }
@@ -70,9 +76,9 @@ export function LoginPage({ storeName }: { storeName: string }) {
           />
         </label>
 
-        {error && (
+        {errorMessage && (
           <p role="alert" className="text-sm font-medium text-red-700">
-            {ERROR_MESSAGES[error]}
+            {errorMessage}
           </p>
         )}
 

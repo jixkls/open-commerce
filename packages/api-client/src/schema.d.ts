@@ -116,9 +116,10 @@ export interface components {
             email: string;
             /** Format: uuid */
             id: string;
+            modules: ("CATALOG" | "ORDERS" | "CUSTOMERS" | "COUPONS" | "CONTENT" | "EMAILS" | "AUDIT" | "INTEGRATIONS" | "MERCADO_LIVRE")[];
             name: string;
             /** @enum {string} */
-            role: "OWNER" | "ADMIN" | "OPERATOR";
+            role: "ADMIN" | "MANAGER" | "OPERATOR";
         };
         AuditLogEntryResponse: {
             action: string;

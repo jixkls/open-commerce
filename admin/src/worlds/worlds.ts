@@ -1,4 +1,5 @@
-import type { AdminRole } from "../auth/roles";
+import { USER_MANAGEMENT_ROLES } from "../auth/roles";
+import type { AdminModule, AdminRole, AdminUser } from "../auth/roles";
 
 export type WorldId = "store" | "mercado-livre";
 
@@ -30,6 +31,8 @@ export interface WorldNavItem {
   status: "ready" | "soon";
   /** Roles allowed to see this item. Omitted means every role. */
   roles?: readonly AdminRole[];
+  /** Module required to see this item. Omitted means no module restriction. */
+  module?: AdminModule;
 }
 
 export interface WorldNavSection {
@@ -48,8 +51,6 @@ export interface WorldDefinition {
   badge?: string;
   navSections: readonly WorldNavSection[];
 }
-
-export const OWNER_OR_ADMIN: readonly AdminRole[] = ["OWNER", "ADMIN"];
 
 export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
   {
@@ -77,36 +78,36 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         id: "catalog",
         label: "Catálogo",
         items: [
-          { id: "products", label: "Produtos", segment: "products", icon: "Package", status: "soon" },
-          { id: "categories", label: "Categorias", segment: "categories", icon: "FolderTree", status: "soon" },
-          { id: "stock", label: "Estoque", segment: "stock", icon: "Boxes", status: "soon" },
+          { id: "products", label: "Produtos", segment: "products", icon: "Package", status: "soon", module: "CATALOG" },
+          { id: "categories", label: "Categorias", segment: "categories", icon: "FolderTree", status: "soon", module: "CATALOG" },
+          { id: "stock", label: "Estoque", segment: "stock", icon: "Boxes", status: "soon", module: "CATALOG" },
         ],
       },
       {
         id: "sales",
         label: "Vendas",
         items: [
-          { id: "orders", label: "Pedidos", segment: "orders", icon: "ShoppingBag", status: "soon" },
-          { id: "customers", label: "Clientes", segment: "customers", icon: "Users", status: "soon", roles: OWNER_OR_ADMIN },
-          { id: "coupons", label: "Cupons", segment: "coupons", icon: "Ticket", status: "soon", roles: OWNER_OR_ADMIN },
+          { id: "orders", label: "Pedidos", segment: "orders", icon: "ShoppingBag", status: "soon", module: "ORDERS" },
+          { id: "customers", label: "Clientes", segment: "customers", icon: "Users", status: "soon", module: "CUSTOMERS" },
+          { id: "coupons", label: "Cupons", segment: "coupons", icon: "Ticket", status: "soon", module: "COUPONS" },
         ],
       },
       {
         id: "content",
         label: "Conteúdo",
         items: [
-          { id: "banners", label: "Banners", segment: "banners", icon: "Image", status: "soon" },
-          { id: "blog", label: "Blog", segment: "blog", icon: "FileText", status: "soon" },
-          { id: "redirects", label: "Redirecionamentos", segment: "redirects", icon: "ArrowRightLeft", status: "soon" },
+          { id: "banners", label: "Banners", segment: "banners", icon: "Image", status: "soon", module: "CONTENT" },
+          { id: "blog", label: "Blog", segment: "blog", icon: "FileText", status: "soon", module: "CONTENT" },
+          { id: "redirects", label: "Redirecionamentos", segment: "redirects", icon: "ArrowRightLeft", status: "soon", module: "CONTENT" },
         ],
       },
       {
         id: "operations",
         label: "Operação",
         items: [
-          { id: "emails", label: "E-mails enviados", segment: "emails", icon: "Mail", status: "soon" },
-          { id: "audit", label: "Auditoria", segment: "audit", icon: "History", status: "ready", roles: OWNER_OR_ADMIN },
-          { id: "users", label: "Usuários", segment: "users", icon: "UserCog", status: "soon", roles: OWNER_OR_ADMIN },
+          { id: "emails", label: "E-mails enviados", segment: "emails", icon: "Mail", status: "soon", module: "EMAILS" },
+          { id: "audit", label: "Auditoria", segment: "audit", icon: "History", status: "ready", module: "AUDIT" },
+          { id: "users", label: "Usuários", segment: "users", icon: "UserCog", status: "soon", roles: USER_MANAGEMENT_ROLES },
         ],
       },
     ],
@@ -137,11 +138,11 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         id: "channel",
         label: "Canal",
         items: [
-          { id: "listings", label: "Anúncios", segment: "listings", icon: "Tag", status: "soon" },
-          { id: "ml-orders", label: "Pedidos ML", segment: "orders", icon: "ShoppingBag", status: "soon" },
-          { id: "questions", label: "Perguntas", segment: "questions", icon: "MessageSquare", status: "soon" },
-          { id: "shipments", label: "Envios", segment: "shipments", icon: "Truck", status: "soon" },
-          { id: "connection", label: "Conexão", segment: "connection", icon: "Plug", status: "soon", roles: OWNER_OR_ADMIN },
+          { id: "listings", label: "Anúncios", segment: "listings", icon: "Tag", status: "soon", module: "MERCADO_LIVRE" },
+          { id: "ml-orders", label: "Pedidos ML", segment: "orders", icon: "ShoppingBag", status: "soon", module: "MERCADO_LIVRE" },
+          { id: "questions", label: "Perguntas", segment: "questions", icon: "MessageSquare", status: "soon", module: "MERCADO_LIVRE" },
+          { id: "shipments", label: "Envios", segment: "shipments", icon: "Truck", status: "soon", module: "MERCADO_LIVRE" },
+          { id: "connection", label: "Conexão", segment: "connection", icon: "Plug", status: "soon", module: "INTEGRATIONS" },
         ],
       },
     ],
@@ -164,11 +165,18 @@ export function getAllWorldItems(world: WorldDefinition): WorldNavItem[] {
   return world.navSections.flatMap((section) => section.items);
 }
 
-export function filterWorldForRole(world: WorldDefinition, role: AdminRole): WorldDefinition {
+export function filterWorldForUser(
+  world: WorldDefinition,
+  user: Pick<AdminUser, "role" | "modules">,
+): WorldDefinition {
   const navSections = world.navSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => !item.roles || item.roles.includes(role)),
+      items: section.items.filter(
+        (item) =>
+          (!item.roles || item.roles.includes(user.role)) &&
+          (!item.module || user.modules.includes(item.module)),
+      ),
     }))
     .filter((section) => section.items.length > 0);
   return { ...world, navSections };

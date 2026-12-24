@@ -68,6 +68,7 @@ erDiagram
     orders ||--o{ shipment : "envios"
     shipment ||--|{ shipment_event : "append-only"
 
+    admin_user ||--o{ admin_user_module : "modulos"
     admin_user ||--o{ audit_log : "append-only"
     admin_user ||--o{ stock_movement : "manual"
     admin_user ||--o{ payment_status_history : "manual"
@@ -102,7 +103,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Catálogo completo de tabelas (33 entidades)
+## 4. Catálogo completo de tabelas (34 entidades)
 
 ### Catálogo e Estoque (`catalog`)
 
@@ -725,8 +726,8 @@ stateDiagram-v2
 
 #### `admin_user` (`identity`) — soft delete
 
-- **Para que serve:** Contas da equipe que opera o painel admin (dono, administrador e operador), com senha forte e 2FA obrigatório.
-- **Por que existe:** Separada de customer porque tem regras de segurança próprias: senha Argon2id, papéis, 2FA obrigatório e proteção ao último OWNER.
+- **Para que serve:** Contas da equipe que opera o painel admin (administrador, gerente e operador), com senha forte e 2FA obrigatório.
+- **Por que existe:** Separada de customer porque tem regras de segurança próprias: senha Argon2id, papéis, 2FA obrigatório e proteção ao último ADMIN.
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
@@ -737,17 +738,39 @@ stateDiagram-v2
 | `role` | `varchar` | — | Nível de permissão RBAC no painel admin. |
 | `totp_secret_enc` | `varchar` | — | Segredo do app autenticador (2FA) cifrado com SecretCipher. |
 | `recovery_codes` | `jsonb` | — | Lista JSON com os ~8 códigos de emergência do 2FA ({hash, used_at}); evita tabela extra. |
-| `failed_attempts` | `int` | — | Contador de senhas erradas seguidas para o bloqueio progressivo por conta. |
-| `locked_until` | `timestamptz` | — | Até quando a conta fica travada após 5 falhas (1 min, 2 min... até 1 h). |
 | `active` | `boolean` | — | Desativa um ex-funcionário sem apagar o histórico de auditoria dele (soft delete). |
 
-- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(failed_attempts >= 0)`
-- **Regras na aplicação:** Último `OWNER` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; bloqueio progressivo após 5 falhas consecutivas.
-- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-2 e do F1-3 entram nas migrações deles. `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
+- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL`
+- **Regras na aplicação:** Último `ADMIN` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout`.
+- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 entram na migração dele; o papel `OWNER` foi migrado para `ADMIN`, o papel `MANAGER` e a tabela `admin_user_module` entraram no F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
 - **Enums:** `role`:
-  - `OWNER` — acesso total, incluindo gestão de usuários admin e configurações sensíveis
-  - `ADMIN` — gestão completa da loja e operações, exceto gerir contas `OWNER`
-  - `OPERATOR` — operação diária (catálogo, estoque, pedidos e envios)
+  - `ADMIN` — nível 3: acesso total (todos os módulos implícitos), gerencia qualquer papel mantendo o último ativo
+  - `MANAGER` — nível 2: módulos atribuídos em `admin_user_module`, gerencia `OPERATOR` dentro dos próprios módulos
+  - `OPERATOR` — nível 1: operação restrita aos módulos atribuídos em `admin_user_module`, sem gestão de usuários
+
+#### `admin_user_module` (`identity`)
+
+- **Para que serve:** Armazena os módulos explicitamente concedidos a cada conta `MANAGER` ou `OPERATOR` (autorização granular por módulo).
+- **Por que existe:** Garante integridade no banco (`PK`, `FK RESTRICT`, `CHECK`) em vez de usar `jsonb` ou criar explosão de papéis fixos; `ADMIN` não grava linhas aqui porque tem acesso implícito a todos os módulos.
+
+| Coluna | Tipo | Chave | O que faz |
+|---|---|---|---|
+| `admin_user_id` | `uuid` | `PK,FK` | Usuário admin que recebeu o módulo. |
+| `module` | `varchar(40)` | `PK` | Identificador do módulo concedido. |
+
+- **Restrições no banco:** `PK composta (admin_user_id, module)` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(module IN ('CATALOG', 'ORDERS', 'CUSTOMERS', 'COUPONS', 'CONTENT', 'EMAILS', 'AUDIT', 'INTEGRATIONS', 'MERCADO_LIVRE'))`
+- **Regras na aplicação:** `ADMIN` mantém zero linhas nesta tabela (acesso implícito a todos os módulos); `MANAGER` e `OPERATOR` recebem apenas subconjunto dos módulos efetivos de quem atribuiu (`AdminAccessPolicy`).
+- **Nota de implementação:** criada no F1-8 (migração `V8__admin_role_hierarchy_and_modules.sql`).
+- **Enums:** `module`:
+  - `CATALOG` — produtos, categorias e estoque
+  - `ORDERS` — pedidos e envios
+  - `CUSTOMERS` — clientes e LGPD
+  - `COUPONS` — cupons de desconto
+  - `CONTENT` — banners, blog e redirecionamentos 301
+  - `EMAILS` — e-mails enviados e reenvio
+  - `AUDIT` — consulta ao log de auditoria e histórico
+  - `INTEGRATIONS` — conexões e integrações externas
+  - `MERCADO_LIVRE` — canal Mercado Livre (anúncios, pedidos, perguntas e envios)
 
 #### `audit_log` (`identity`) — append-only
 
@@ -769,23 +792,26 @@ stateDiagram-v2
 
 #### `login_lockout` (`identity`)
 
-- **Para que serve:** Controla bloqueio progressivo por IP no login do admin e limite de envios de código por e-mail/IP do cliente.
+- **Para que serve:** Controla bloqueio progressivo por conta e por IP no login do admin e limite de envios de código por e-mail/IP do cliente.
 - **Por que existe:** Como o MVP não tem Redis, guardar aqui impede força bruta e spam de e-mail mesmo se o backend reiniciar (AUR-19 / AUR-35).
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
 | `id` | `uuid` | `PK` | Identificador único do controle. |
 | `scope_type` | `varchar` | `UK` | Tipo de alvo bloqueado ou limitado por taxa. |
-| `scope_key` | `varchar` | `UK` | Valor do alvo (o endereço IP real vindo da Cloudflare ou o e-mail). |
+| `scope_key` | `varchar` | `UK` | Valor do alvo: o IP real do cliente (IPv6 reduzido ao bloco /64) ou o e-mail digitado, normalizado. |
 | `failed_attempts` | `int` | — | Quantidade de tentativas/envios acumulados na janela atual. |
 | `locked_until` | `timestamptz` | — | Até quando novas tentativas desse IP/e-mail são recusadas. |
 | `window_started_at` | `timestamptz` | — | Início da janela de contagem para resetar automaticamente depois que o tempo passa. |
 
 - **Restrições no banco:** `UNIQUE(scope_type, scope_key)` · `CHECK(failed_attempts >= 0)`
 - **Enums:** `scope_type`:
+  - `ADMIN_EMAIL` — bloqueio progressivo por conta no login do painel admin, pelo e-mail digitado, exista ou não a conta (AUR-19)
   - `ADMIN_IP` — bloqueio progressivo por IP no login do painel admin (AUR-19)
   - `OTP_IP` — limite de solicitações de código OTP por IP do cliente (AUR-35)
   - `OTP_EMAIL` — limite de solicitações/reenvios de código OTP por endereço de e-mail (AUR-35)
+- **Regras na aplicação:** a conta bloqueia na 5ª falha seguida e o IP na 20ª falha em 1 h; o bloqueio começa em 1 min e dobra a cada nova falha, até 1 h. Acertar a senha zera a contagem da conta. Tentativa recusada durante o bloqueio não conta como falha, nem na conta nem no IP. A contagem expira 24 h (conta) ou 1 h (IP) depois do início da janela ou do fim do último bloqueio, o que for mais tarde. Registros parados há mais de 2 dias são apagados.
+- **Nota de implementação:** criada no F1-2 (migração `V7__login_lockout.sql`) com os escopos `ADMIN_EMAIL` e `ADMIN_IP`; os escopos de OTP entram na migração do AUR-35. A contagem por conta fica aqui, e não em `admin_user`, para a resposta ser a mesma quando o e-mail não existe.
 
 #### `spring_session` (`identity`)
 
@@ -814,6 +840,7 @@ stateDiagram-v2
 5. **LGPD sem quebrar `UNIQUE`:** `customer.document` e `customer.email` usam índices únicos parciais (`WHERE anonymized_at IS NULL`) com `CHECK` exigindo preenchimento enquanto não anonimizado.
 6. **Recuperação de 2FA sem tabela `admin_recovery_code`:** os ~8 códigos hasheados de uso único ficam em `admin_user.recovery_codes` (`jsonb`).
 7. **Deduplicação multi-provedor em `webhook_receipt`:** uma única tabela `PK (provider, dedup_key)` em `shared` atende Mercado Pago, Resend, Melhor Envio e Mercado Livre (outros marketplaces entram em entregas posteriores). Cada controller monta sua `dedup_key` (ex.: `event_id` no MP/Resend, `topic:order_id:status` no ML).
-8. **Bloqueio por IP sem Redis (`login_lockout`):** persiste bloqueio progressivo por IP do admin (`AUR-19`) e rate limit de envio de código OTP (`AUR-35`) no Postgres atrás de uma interface, permitindo migração trivial para Redis no futuro.
+8. **Bloqueio de login sem Redis (`login_lockout`):** persiste bloqueio progressivo por conta e por IP do admin (`AUR-19`) e rate limit de envio de código OTP (`AUR-35`) no Postgres atrás de uma interface, permitindo migração trivial para Redis no futuro.
 9. **Parcelas e estorno parcial em `payment`:** `installments` (`smallint`, padrão `1`) serve apenas para exibição (sem tabela de parcelas); `refunded_amount` (`numeric(12,2)`, padrão `0`) suporta estorno parcial e total (`AUR-66`).
 10. **Carrinho anônimo × cliente sem login:** visitantes recebem um `cart` com `customer_id = NULL` e `anonymous_token` em cookie `HttpOnly`; no checkout sem senha, o cliente é criado/reaproveitado por CPF/CNPJ sem expor dados antigos, e um login posterior por código de 6 dígitos funde os carrinhos somando quantidades.
+11. **Hierarquia de papéis e módulos atribuíveis (`admin_user_module`, AUR-85):** remove o papel redundante `OWNER` e adota hierarquia estrita `ADMIN > MANAGER > OPERATOR` (com bootstrap e proteção do último `ADMIN` ativo), separando **quem gerencia quem** (`AdminRole`) de **o que acessa** (`AdminModule`). Módulos para `MANAGER` e `OPERATOR` ficam na tabela normalizada `admin_user_module` com `PK (admin_user_id, module)`, `FK ON DELETE RESTRICT` e `CHECK`, evitando `jsonb` sem validação no banco e mantendo delegação anti-escalação via `AdminAccessPolicy`.
