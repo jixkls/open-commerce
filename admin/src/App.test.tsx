@@ -228,7 +228,7 @@ describe("App", () => {
     fireEvent.click(mlOption);
     expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("main")).getByText(/As seções da loja ainda estão em preparação/i),
+      within(screen.getByRole("main")).getByText(/Gerencie catálogo, vendas, conteúdo e operação da sua loja virtual/i),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -236,8 +236,11 @@ describe("App", () => {
     expect(trigger).toHaveFocus();
 
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
-    expect(within(screen.getByRole("main")).queryByText("Em breve")).not.toBeInTheDocument();
-    expect(catalog.getByRole("link", { name: "Produtos" })).toHaveAttribute("href", "/store/products");
+    expect(within(catalog.getByRole("link", { name: /Produtos/i })).getByText("Em breve")).toBeInTheDocument();
+    expect(catalog.getByRole("link", { name: /Produtos/i })).toHaveAttribute("href", "/store/products");
+    const content = within(screen.getByRole("region", { name: "Conteúdo" }));
+    expect(within(content.getByRole("link", { name: /Redirecionamentos/i })).queryByText("Em breve")).not.toBeInTheDocument();
+    expect(content.getByRole("link", { name: /Redirecionamentos/i })).toHaveAttribute("href", "/store/redirects");
   });
 
   it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {
@@ -380,6 +383,23 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("redirectsRouteRequiresContentModule", async () => {
+    stubApiByPath(
+      { "GET /api/admin/redirects": () => Response.json([]) },
+      "OPERATOR",
+      ["CONTENT"],
+    );
+
+    const { unmount } = renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Redirecionamentos 301" })).toBeInTheDocument();
+    unmount();
+
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Redirecionamentos 301" })).not.toBeInTheDocument();
   });
 
   it("operatorNavigationShowsOnlyGrantedModules", async () => {
