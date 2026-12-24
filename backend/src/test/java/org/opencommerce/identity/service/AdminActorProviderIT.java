@@ -49,7 +49,6 @@ class AdminActorProviderIT {
 
     @AfterEach
     void tearDown() {
-        // audit_revision and sample_record_aud are append-only: assertions filter by the record of each test.
         SecurityContextHolder.clearContext();
     }
 

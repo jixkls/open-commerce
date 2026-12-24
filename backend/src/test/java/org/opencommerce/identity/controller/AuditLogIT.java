@@ -12,7 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminAuditLog;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -34,7 +37,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(TestcontainersConfiguration.class)
 class AuditLogIT {
 
-    // Kept between tests: audit_log is append-only and references admin_user with ON DELETE RESTRICT.
     private static final String ADMIN_EMAIL = "audit-admin@example.com";
 
     @Autowired
@@ -56,8 +58,8 @@ class AuditLogIT {
 
     @BeforeEach
     void createAdmin() {
-        admin = adminUserRepository.findByEmail(ADMIN_EMAIL).orElseGet(() -> adminUserRepository.saveAndFlush(
-                new AdminUser("Audit Admin", ADMIN_EMAIL, "hash", AdminRole.ADMIN)));
+        admin = AdminUserFixtures.ensure(adminUserRepository,
+                new AdminUser("Audit Admin", ADMIN_EMAIL, "hash", AdminRole.ADMIN));
     }
 
     @AfterEach
@@ -135,20 +137,6 @@ class AuditLogIT {
     }
 
     @Test
-    void auditRevisionRejectsUpdateDeleteAndTruncate() {
-        // The admin created in @BeforeEach guarantees at least one revision (admin_user is @Audited).
-        Long revision = jdbc.sql("SELECT max(id) FROM audit_revision").query(Long.class).single();
-        assertThat(revision).isNotNull();
-
-        assertAppendOnly("UPDATE audit_revision SET changed_by = 'tampered' WHERE id = " + revision);
-        assertAppendOnly("DELETE FROM audit_revision WHERE id = " + revision);
-        // CASCADE reaches the *_aud tables, whose own triggers also refuse it.
-        assertAppendOnly("TRUNCATE audit_revision CASCADE");
-        assertThat(jdbc.sql("SELECT count(*) FROM audit_revision WHERE id = :id").param("id", revision)
-                .query(Long.class).single()).isEqualTo(1L);
-    }
-
-    @Test
     void searchReturnsEntriesNewestFirstAndAppliesFilters() {
         signIn();
         UUID productId = UUID.randomUUID();
@@ -172,6 +160,12 @@ class AuditLogIT {
                 });
         assertThat(search("entityId", productId.toString(), "action", "CREATE_PRODUCT"))
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(1);
+        assertThat(search("entityId", productId.toString(), "action", " create_product "))
+                .bodyJson().extractingPath("$.totalItems").isEqualTo(1);
+        assertThat(search("entityId", productId.toString(), "entityType", "product"))
+                .bodyJson().extractingPath("$.totalItems").isEqualTo(2);
+        assertThat(search("entityId", productId.toString(), "entityType", "Order"))
+                .bodyJson().extractingPath("$.totalItems").isEqualTo(0);
         assertThat(search("entityId", productId.toString(), "author", "AUDIT-ADMIN"))
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(2);
         assertThat(search("entityId", productId.toString(), "author", "someone-else"))
@@ -187,35 +181,11 @@ class AuditLogIT {
     }
 
     @Test
-    void operatorCannotSearch() {
-        assertThat(mockMvc.get().uri("/api/admin/audit").with(user("op@example.com").roles("OPERATOR")))
+    void userWithoutTheAuditModuleCannotSearch() {
+        assertThat(mockMvc.get().uri("/api/admin/audit").with(user("op@example.com").authorities(
+                new SimpleGrantedAuthority(AdminRole.OPERATOR.authority()),
+                new SimpleGrantedAuthority(AdminModule.ORDERS.authority()))))
                 .hasStatus(403);
-    }
-
-    @Test
-    void userHistoryShowsAuditedFieldsWithoutPassword() {
-        assertThat(mockMvc.get().uri("/api/admin/users/" + admin.getId() + "/history")
-                .with(user("owner@example.com").roles("OWNER")))
-                .hasStatusOk()
-                .bodyJson()
-                .satisfies(json -> {
-                    assertThat(json).extractingPath("$.length()").isEqualTo(1);
-                    assertThat(json).extractingPath("$[0].kind").isEqualTo("CREATED");
-                    assertThat(json).extractingPath("$[0].changedBy").isEqualTo("system");
-                    assertThat(json).extractingPath("$[0].changes[*].field")
-                            .isEqualTo(List.of("name", "email", "role", "active"));
-                    assertThat(json).extractingPath("$[0].changes[2].after").isEqualTo("ADMIN");
-                });
-        assertThat(mockMvc.get().uri("/api/admin/users/" + admin.getId() + "/history")
-                .with(user("owner@example.com").roles("OWNER")))
-                .bodyText().doesNotContain("password").doesNotContain("hash");
-    }
-
-    @Test
-    void historyOfUnknownUserIs404() {
-        assertThat(mockMvc.get().uri("/api/admin/users/" + UUID.randomUUID() + "/history")
-                .with(user("owner@example.com").roles("OWNER")))
-                .hasStatus(404);
     }
 
     private void signIn() {
@@ -224,7 +194,9 @@ class AuditLogIT {
     }
 
     private MvcTestResult search(String... params) {
-        var request = mockMvc.get().uri("/api/admin/audit").with(user(ADMIN_EMAIL).roles("ADMIN"));
+        var request = mockMvc.get().uri("/api/admin/audit").with(user(ADMIN_EMAIL).authorities(
+                new SimpleGrantedAuthority(AdminRole.ADMIN.authority()),
+                new SimpleGrantedAuthority(AdminModule.AUDIT.authority())));
         for (int i = 0; i < params.length; i += 2) {
             request.param(params[i], params[i + 1]);
         }

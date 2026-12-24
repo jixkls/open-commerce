@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.config.PasswordEncoderConfig;
 import org.opencommerce.identity.config.SecurityConfig;
 import org.opencommerce.identity.dto.AuditLogEntryResponse;
@@ -24,8 +26,10 @@ import org.opencommerce.shared.persistence.FieldChange;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @WebMvcTest(AuditLogController.class)
 @Import({SecurityConfig.class, PasswordEncoderConfig.class})
@@ -47,21 +51,21 @@ class AuditLogControllerTest {
     }
 
     @Test
-    void operatorGets403() {
-        assertThat(mockMvc.get().uri("/api/admin/audit").with(user("op@example.com").roles("OPERATOR")))
+    void withoutTheAuditModuleGets403() {
+        assertThat(mockMvc.get().uri("/api/admin/audit").with(signedIn(AdminRole.MANAGER, AdminModule.ORDERS)))
                 .hasStatus(403)
                 .bodyJson().extractingPath("$.type").asString().endsWith("/forbidden");
         verifyNoInteractions(auditLogService);
     }
 
     @Test
-    void ownerAndAdminCanSearch() {
+    void anyRoleWithTheAuditModuleCanSearch() {
         when(auditLogService.search(any(), anyInt(), anyInt()))
                 .thenReturn(new AuditLogPageResponse(List.of(), 0, 20, 0, 0));
 
-        assertThat(mockMvc.get().uri("/api/admin/audit").with(user("owner@example.com").roles("OWNER")))
+        assertThat(mockMvc.get().uri("/api/admin/audit").with(signedIn(AdminRole.ADMIN, AdminModule.AUDIT)))
                 .hasStatusOk();
-        assertThat(mockMvc.get().uri("/api/admin/audit").with(user("admin@example.com").roles("ADMIN")))
+        assertThat(mockMvc.get().uri("/api/admin/audit").with(signedIn(AdminRole.OPERATOR, AdminModule.AUDIT)))
                 .hasStatusOk();
     }
 
@@ -85,7 +89,7 @@ class AuditLogControllerTest {
                 .param("to", "2026-12-31T00:00:00Z")
                 .param("page", "2")
                 .param("size", "10")
-                .with(user("admin@example.com").roles("ADMIN")))
+                .with(signedIn(AdminRole.ADMIN, AdminModule.AUDIT)))
                 .hasStatusOk()
                 .bodyJson()
                 .satisfies(json -> {
@@ -104,11 +108,16 @@ class AuditLogControllerTest {
     @Test
     void rejectsInvalidPaging() {
         assertThat(mockMvc.get().uri("/api/admin/audit").param("size", "101")
-                .with(user("admin@example.com").roles("ADMIN")))
+                .with(signedIn(AdminRole.ADMIN, AdminModule.AUDIT)))
                 .hasStatus(400);
         assertThat(mockMvc.get().uri("/api/admin/audit").param("page", "-1")
-                .with(user("admin@example.com").roles("ADMIN")))
+                .with(signedIn(AdminRole.ADMIN, AdminModule.AUDIT)))
                 .hasStatus(400);
         verifyNoInteractions(auditLogService);
+    }
+
+    private static RequestPostProcessor signedIn(AdminRole role, AdminModule module) {
+        return user("someone@example.com").authorities(
+                new SimpleGrantedAuthority(role.authority()), new SimpleGrantedAuthority(module.authority()));
     }
 }

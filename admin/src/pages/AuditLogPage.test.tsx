@@ -52,7 +52,6 @@ describe("AuditLogPage", () => {
     render(<AuditLogPage />);
 
     const table = await screen.findByRole("table", { name: "Registros de auditoria" });
-    // Only the entry rows: each one also holds a small table with its field changes.
     const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("UPDATE_PRODUCT");
@@ -89,6 +88,38 @@ describe("AuditLogPage", () => {
     expect(lastUrl.searchParams.get("page")).toBe("0");
     expect(lastUrl.searchParams.get("size")).toBe("20");
     expect(lastUrl.searchParams.has("entityType")).toBe(false);
+  });
+
+  it("coversTheWholeLastMinuteOfTheRange", async () => {
+    const fetchStub = stubAudit(() => Response.json(page([ENTRY])));
+
+    render(<AuditLogPage />);
+    await screen.findByRole("table", { name: "Registros de auditoria" });
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-12-20T10:15" } });
+    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-12-20T10:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+    await screen.findByRole("table", { name: "Registros de auditoria" });
+
+    const lastUrl = new URL((fetchStub.mock.calls.at(-1)![0] as Request).url);
+    expect(lastUrl.searchParams.get("from")).toBe(new Date("2026-12-20T10:15").toISOString());
+    expect(lastUrl.searchParams.get("to")).toBe(new Date("2026-12-20T10:16").toISOString());
+  });
+
+  it("rejectsAnInvertedRangeWithoutRequesting", async () => {
+    const fetchStub = stubAudit(() => Response.json(page([ENTRY])));
+
+    render(<AuditLogPage />);
+    await screen.findByRole("table", { name: "Registros de auditoria" });
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-12-21T00:00" } });
+    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-12-20T23:59" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("A data inicial deve ser anterior ou igual à data final.");
+    expect(screen.getByLabelText("Até")).toHaveAttribute("aria-invalid", "true");
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("showsEmptyState", async () => {

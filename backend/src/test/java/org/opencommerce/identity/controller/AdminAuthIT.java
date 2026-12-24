@@ -232,6 +232,23 @@ class AdminAuthIT {
     }
 
     @Test
+    void logoutEndsTheSessionEvenWhenItCannotBeAudited() {
+        Cookie sessionCookie = login(MANAGER_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        String renamedEmail = "renamed-" + MANAGER_EMAIL;
+        changeEmail(MANAGER_EMAIL, renamedEmail);
+        try {
+            assertThat(mockMvc.post().uri("/api/admin/auth/logout")
+                    .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                    .hasStatus(204);
+            assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                    .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+        } finally {
+            changeEmail(renamedEmail, MANAGER_EMAIL);
+        }
+    }
+
+    @Test
     void failedLoginsAreNotRecordedInTheAuditLog() {
         Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
@@ -249,6 +266,10 @@ class AdminAuthIT {
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
                 .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+    }
+
+    private void changeEmail(String from, String to) {
+        jdbc.sql("UPDATE admin_user SET email = :to WHERE email = :from").param("to", to).param("from", from).update();
     }
 
     private List<String> auditActionsSince(Instant start) {

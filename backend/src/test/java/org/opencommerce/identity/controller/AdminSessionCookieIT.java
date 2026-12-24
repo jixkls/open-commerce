@@ -44,7 +44,6 @@ class AdminSessionCookieIT {
     @Autowired
     JdbcClient jdbc;
 
-    // The owner is kept: the login is recorded in audit_log, which references it with ON DELETE RESTRICT.
     @BeforeEach
     void createAdmin() {
         cleanUp();

@@ -49,8 +49,6 @@ class BaseEntityIT {
     @Autowired
     EntityHistoryReader historyReader;
 
-    // No cleanup: audit_revision and sample_record_aud are append-only, so each test works on its own ids.
-
     @Test
     void assignsUuidV7TimestampsAndVersion() {
         SampleRecord created = transactions.execute(status -> repository.saveAndFlush(new SampleRecord("initial")));

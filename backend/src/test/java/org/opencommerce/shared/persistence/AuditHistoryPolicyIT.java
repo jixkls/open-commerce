@@ -1,6 +1,7 @@
 package org.opencommerce.shared.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
@@ -9,16 +10,16 @@ import java.util.List;
 import org.hibernate.envers.Audited;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.testfixture.base.SampleRecord;
+import org.testfixture.base.SampleRecordRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Every {@code @Audited} entity ships its {@code *_aud} table, and every history table ({@code audit_*} and
- * {@code *_aud}) has the two {@code forbid_update_delete()} triggers of V4__append_only_guard.sql.
- */
 @SpringBootTest(
         webEnvironment = WebEnvironment.NONE,
         properties = "spring.flyway.locations=classpath:db/migration,classpath:db/testfixture/base")
@@ -31,6 +32,12 @@ class AuditHistoryPolicyIT {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    SampleRecordRepository repository;
+
+    @Autowired
+    TransactionTemplate transactions;
+
     @Test
     void everyAuditedEntityHasItsAudTable() {
         List<String> audTables = entityManagerFactory.getMetamodel().getEntities().stream()
@@ -40,7 +47,7 @@ class AuditHistoryPolicyIT {
                 .map(type -> type.getAnnotation(Table.class).name() + "_aud")
                 .toList();
 
-        assertThat(audTables).contains("admin_user_aud", "sample_record_aud");
+        assertThat(audTables).contains("sample_record_aud");
         List<String> existing = jdbc.sql("""
                         SELECT table_name FROM information_schema.tables
                         WHERE table_schema = current_schema()
@@ -54,7 +61,8 @@ class AuditHistoryPolicyIT {
     void everyHistoryTableIsAppendOnly() {
         List<String> historyTables = historyTables();
         assertThat(historyTables)
-                .contains("audit_revision", "audit_log", "admin_user_aud", "sample_record_aud");
+                .contains("audit_revision", "audit_log", "sample_record_aud")
+                .doesNotContain("admin_user_aud");
 
         // pg_trigger.tgtype bits: 1 ROW, 2 BEFORE, 8 DELETE, 16 UPDATE, 32 TRUNCATE.
         List<String> unguarded = jdbc.sql("""
@@ -78,6 +86,24 @@ class AuditHistoryPolicyIT {
                 .list();
 
         assertThat(unguarded).isEmpty();
+    }
+
+    @Test
+    void auditRevisionRejectsUpdateDeleteAndTruncate() {
+        transactions.executeWithoutResult(status -> repository.saveAndFlush(new SampleRecord("guarded")));
+        Long revision = jdbc.sql("SELECT max(id) FROM audit_revision").query(Long.class).single();
+
+        assertAppendOnly("UPDATE audit_revision SET changed_by = 'tampered' WHERE id = " + revision);
+        assertAppendOnly("DELETE FROM audit_revision WHERE id = " + revision);
+        assertAppendOnly("TRUNCATE audit_revision CASCADE");
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_revision WHERE id = :id").param("id", revision)
+                .query(Long.class).single()).isEqualTo(1L);
+    }
+
+    private void assertAppendOnly(String statement) {
+        assertThatThrownBy(() -> jdbc.sql(statement).update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
     }
 
     private List<String> historyTables() {

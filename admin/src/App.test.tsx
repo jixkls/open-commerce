@@ -227,7 +227,6 @@ describe("App", () => {
 
     fireEvent.click(mlOption);
     expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
-    // Auditoria is ready, so the overview shows the store description and marks the other sections.
     expect(
       within(screen.getByRole("main")).getByText(/Gerencie catálogo, vendas, conteúdo e operação/i),
     ).toBeInTheDocument();
