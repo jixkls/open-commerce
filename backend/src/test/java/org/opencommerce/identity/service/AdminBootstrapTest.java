@@ -10,12 +10,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.stream.Stream;
-
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
-
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,7 +32,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
-class OwnerBootstrapTest {
+class AdminBootstrapTest {
 
     private static final String VALID_PASSWORD = "twelve-chars!";
     private static final String INVALID_EMAIL_MESSAGE =
@@ -63,61 +61,61 @@ class OwnerBootstrapTest {
         validatorFactory.close();
     }
 
-    private OwnerBootstrap ownerBootstrap(String email, String name, String password) {
-        return new OwnerBootstrap(adminUserRepository, passwordEncoder,
+    private AdminBootstrap adminBootstrap(String email, String name, String password) {
+        return new AdminBootstrap(adminUserRepository, passwordEncoder,
                 new AdminBootstrapProperties(email, name, password), validator);
     }
 
     @Test
-    void createsOwnerWhenNoneExists() {
-        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false);
+    void createsAdminWhenNoneExists() {
+        when(adminUserRepository.existsByRole(AdminRole.ADMIN)).thenReturn(false);
         when(passwordEncoder.encode(VALID_PASSWORD)).thenReturn("encoded-hash");
 
-        ownerBootstrap("  Owner@Example.com ", "Owner", VALID_PASSWORD).run(applicationArguments);
+        adminBootstrap("  Admin@Example.com ", "Admin", VALID_PASSWORD).run(applicationArguments);
 
         ArgumentCaptor<AdminUser> savedAdminUser = ArgumentCaptor.forClass(AdminUser.class);
         verify(adminUserRepository).save(savedAdminUser.capture());
-        assertThat(savedAdminUser.getValue().getRole()).isEqualTo(AdminRole.OWNER);
-        assertThat(savedAdminUser.getValue().getEmail()).isEqualTo("owner@example.com");
-        assertThat(savedAdminUser.getValue().getName()).isEqualTo("Owner");
+        assertThat(savedAdminUser.getValue().getRole()).isEqualTo(AdminRole.ADMIN);
+        assertThat(savedAdminUser.getValue().getEmail()).isEqualTo("admin@example.com");
+        assertThat(savedAdminUser.getValue().getName()).isEqualTo("Admin");
         assertThat(savedAdminUser.getValue().getPasswordHash()).isEqualTo("encoded-hash");
     }
 
     @Test
-    void ignoresConfigurationWhenOwnerExists() {
-        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(true);
+    void ignoresConfigurationWhenAdminExists() {
+        when(adminUserRepository.existsByRole(AdminRole.ADMIN)).thenReturn(true);
 
-        ownerBootstrap("owner@example.com", "Owner", VALID_PASSWORD).run(applicationArguments);
+        adminBootstrap("admin@example.com", "Admin", VALID_PASSWORD).run(applicationArguments);
 
-        verify(adminUserRepository).existsByRole(AdminRole.OWNER);
+        verify(adminUserRepository).existsByRole(AdminRole.ADMIN);
         verifyNoMoreInteractions(adminUserRepository);
         verifyNoInteractions(passwordEncoder);
     }
 
     @Test
     void skipsWhenConfigurationIsIncomplete() {
-        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false);
+        when(adminUserRepository.existsByRole(AdminRole.ADMIN)).thenReturn(false);
 
-        assertThatCode(() -> ownerBootstrap("", "Owner", VALID_PASSWORD).run(applicationArguments))
+        assertThatCode(() -> adminBootstrap("", "Admin", VALID_PASSWORD).run(applicationArguments))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> ownerBootstrap("owner@example.com", "  ", VALID_PASSWORD).run(applicationArguments))
+        assertThatCode(() -> adminBootstrap("admin@example.com", "  ", VALID_PASSWORD).run(applicationArguments))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> ownerBootstrap("owner@example.com", "Owner", "").run(applicationArguments))
+        assertThatCode(() -> adminBootstrap("admin@example.com", "Admin", "").run(applicationArguments))
                 .doesNotThrowAnyException();
 
         verify(adminUserRepository, never()).save(any());
     }
 
     @Test
-    void rejectsShortPasswordOnlyWhenOwnerWouldBeCreated() {
-        String elevenCharacters = "x".repeat(OwnerBootstrap.MIN_PASSWORD_LENGTH - 1);
-        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false, true);
+    void rejectsShortPasswordOnlyWhenAdminWouldBeCreated() {
+        String elevenCharacters = "x".repeat(AdminBootstrap.MIN_PASSWORD_LENGTH - 1);
+        when(adminUserRepository.existsByRole(AdminRole.ADMIN)).thenReturn(false, true);
 
-        assertThatThrownBy(() -> ownerBootstrap("owner@example.com", "Owner", elevenCharacters)
+        assertThatThrownBy(() -> adminBootstrap("admin@example.com", "Admin", elevenCharacters)
                 .run(applicationArguments))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at least 12 characters");
-        assertThatCode(() -> ownerBootstrap("owner@example.com", "Owner", elevenCharacters)
+        assertThatCode(() -> adminBootstrap("admin@example.com", "Admin", elevenCharacters)
                 .run(applicationArguments))
                 .doesNotThrowAnyException();
 
@@ -127,9 +125,9 @@ class OwnerBootstrapTest {
     @ParameterizedTest
     @MethodSource("invalidConfigurations")
     void rejectsInvalidFieldsNamingTheVariable(String email, String name, String password, String expectedMessage) {
-        when(adminUserRepository.existsByRole(AdminRole.OWNER)).thenReturn(false);
+        when(adminUserRepository.existsByRole(AdminRole.ADMIN)).thenReturn(false);
 
-        assertThatThrownBy(() -> ownerBootstrap(email, name, password).run(applicationArguments))
+        assertThatThrownBy(() -> adminBootstrap(email, name, password).run(applicationArguments))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(expectedMessage);
 
@@ -139,12 +137,12 @@ class OwnerBootstrapTest {
     static Stream<Arguments> invalidConfigurations() {
         String tooLongEmail = "x".repeat(100 - "@example.com".length() + 1) + "@example.com";
         return Stream.of(
-                Arguments.of(tooLongEmail, "Owner", VALID_PASSWORD,
+                Arguments.of(tooLongEmail, "Admin", VALID_PASSWORD,
                         INVALID_EMAIL_MESSAGE),
-                Arguments.of("owner-without-at", "Owner", VALID_PASSWORD, INVALID_EMAIL_MESSAGE),
-                Arguments.of("owner@example.com", "n".repeat(OwnerBootstrap.MAX_NAME_LENGTH + 1), VALID_PASSWORD,
+                Arguments.of("admin-without-at", "Admin", VALID_PASSWORD, INVALID_EMAIL_MESSAGE),
+                Arguments.of("admin@example.com", "n".repeat(AdminBootstrap.MAX_NAME_LENGTH + 1), VALID_PASSWORD,
                         "OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME must have at most 100 characters"),
-                Arguments.of("owner@example.com", "Owner", "p".repeat(OwnerBootstrap.MAX_PASSWORD_LENGTH + 1),
+                Arguments.of("admin@example.com", "Admin", "p".repeat(AdminBootstrap.MAX_PASSWORD_LENGTH + 1),
                         "OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD must have at most 200 characters"));
     }
 }

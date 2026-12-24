@@ -6,8 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
@@ -21,17 +25,39 @@ class AdminUserDetailsServiceTest {
     private final AdminUserDetailsService adminUserDetailsService = new AdminUserDetailsService(adminUserRepository);
 
     @Test
-    void mapsRoleToAuthority() {
+    void adminReceivesRoleAndAllModuleAuthorities() {
         when(adminUserRepository.findByEmail("a@b.com"))
                 .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.ADMIN)));
 
         UserDetails userDetails = adminUserDetailsService.loadUserByUsername("a@b.com");
 
+        List<String> expected = new ArrayList<>();
+        expected.add("ROLE_ADMIN");
+        for (AdminModule module : AdminModule.values()) {
+            expected.add(module.authority());
+        }
         assertThat(userDetails.getUsername()).isEqualTo("a@b.com");
         assertThat(userDetails.getPassword()).isEqualTo("hash");
         assertThat(userDetails.getAuthorities()).extracting(GrantedAuthority::getAuthority)
-                .containsExactly("ROLE_ADMIN");
+                .containsExactlyInAnyOrderElementsOf(expected);
         assertThat(userDetails.isEnabled()).isTrue();
+    }
+
+    @Test
+    void managerAndOperatorReceiveOnlyGrantedModuleAuthorities() {
+        when(adminUserRepository.findByEmail("m@b.com"))
+                .thenReturn(Optional.of(new AdminUser("Maria", "m@b.com", "hash", AdminRole.MANAGER,
+                        Set.of(AdminModule.CATALOG, AdminModule.ORDERS))));
+        when(adminUserRepository.findByEmail("o@b.com"))
+                .thenReturn(Optional.of(new AdminUser("Pedro", "o@b.com", "hash", AdminRole.OPERATOR,
+                        Set.of(AdminModule.ORDERS))));
+
+        assertThat(adminUserDetailsService.loadUserByUsername("m@b.com").getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("ROLE_MANAGER", "MODULE_CATALOG", "MODULE_ORDERS");
+        assertThat(adminUserDetailsService.loadUserByUsername("o@b.com").getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("ROLE_OPERATOR", "MODULE_ORDERS");
     }
 
     @Test
@@ -48,7 +74,7 @@ class AdminUserDetailsServiceTest {
     @Test
     void looksUpNormalizedEmail() {
         when(adminUserRepository.findByEmail("a@b.com"))
-                .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.OWNER)));
+                .thenReturn(Optional.of(new AdminUser("Ana", "a@b.com", "hash", AdminRole.ADMIN)));
 
         adminUserDetailsService.loadUserByUsername(" A@B.COM ");
 

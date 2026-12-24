@@ -8,7 +8,7 @@ import { WorldOverviewPage } from "./pages/WorldOverviewPage";
 import { AdminShell } from "./shell/AdminShell";
 import { RouteGuard } from "./shell/RouteGuard";
 import { UserMenu } from "./shell/UserMenu";
-import { DEFAULT_WORLDS, filterWorldForRole, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
+import { DEFAULT_WORLDS, filterWorldForUser, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
 import type { WorldDefinition } from "./worlds/worlds";
 
 export interface AdminAppProps {
@@ -58,7 +58,7 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
 
   const visibleWorlds =
     authState.status === "authenticated"
-      ? worlds.map((world) => filterWorldForRole(world, authState.user.role))
+      ? worlds.map((world) => filterWorldForUser(world, authState.user))
       : worlds;
   const defaultWorld = getDefaultWorld(visibleWorlds);
   const enabledWorlds = visibleWorlds.filter((world) => world.enabled);

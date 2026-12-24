@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginAsDevOwner } from "../fixtures/adminLogin";
+import { loginAsDevAdmin } from "../fixtures/adminLogin";
 import { collectApiResponses } from "../fixtures/apiResponses";
 import { storefrontUrl } from "../fixtures/urls";
 
@@ -23,7 +23,7 @@ test("admin shows the store name without console errors", async ({ page }) => {
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
 
-  await loginAsDevOwner(page);
+  await loginAsDevAdmin(page);
 
   // Network checks come first: when the API fails, the message names the request instead of a missing h1.
   expect(apiResponses.serverErrors(), "API responses with status >= 500").toEqual([]);
