@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EntityHistory } from "./EntityHistory";
 import type { EntityRevision } from "./EntityHistory";
@@ -68,6 +68,25 @@ describe("EntityHistory", () => {
     rerender(<EntityHistory id={RECORD_ID} load={(id) => load(id)} />);
 
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("showsLoadingInsteadOfThePreviousRecordWhenTheIdChanges", async () => {
+    const otherId = "9b2f3c1e-0000-4000-8000-000000000002";
+    let resolveOther: (revisions: EntityRevision[]) => void = () => {};
+    const load = vi.fn<(id: string) => Promise<EntityRevision[]>>((id) =>
+      id === RECORD_ID ? Promise.resolve(REVISIONS) : new Promise((resolve) => (resolveOther = resolve)),
+    );
+    const { rerender } = render(<EntityHistory id={RECORD_ID} load={load} />);
+    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+
+    rerender(<EntityHistory id={otherId} load={load} />);
+
+    expect(screen.getByText("Carregando histórico…")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(load).toHaveBeenLastCalledWith(otherId);
+
+    act(() => resolveOther([]));
+    expect(await screen.findByRole("status")).toHaveTextContent("Nenhuma alteração registrada.");
   });
 
   it("labelsEachSectionWithItsOwnTitle", async () => {

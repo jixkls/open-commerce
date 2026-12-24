@@ -75,7 +75,8 @@ describe("AuditLogPage", () => {
     expect(await screen.findByText(/Página 2 de 2/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Autor (nome ou e-mail)"), { target: { value: " ana " } });
-    fireEvent.change(screen.getByLabelText("Ação"), { target: { value: "admin_login" } });
+    fireEvent.change(screen.getByLabelText("Ação"), { target: { value: "ADMIN_LOGIN" } });
+    fireEvent.change(screen.getByLabelText("Tipo de registro"), { target: { value: "AdminUser" } });
     fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-12-01T00:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
     expect(await screen.findByText(/Página 1 de 2/)).toBeInTheDocument();
@@ -84,10 +85,11 @@ describe("AuditLogPage", () => {
     expect(lastUrl.pathname).toBe("/api/admin/audit");
     expect(lastUrl.searchParams.get("author")).toBe("ana");
     expect(lastUrl.searchParams.get("action")).toBe("ADMIN_LOGIN");
-    expect(lastUrl.searchParams.get("from")).toBe(new Date("2026-12-01T00:00").toISOString());
+    expect(lastUrl.searchParams.get("from")).toBe("2026-12-01T03:00:00.000Z");
     expect(lastUrl.searchParams.get("page")).toBe("0");
     expect(lastUrl.searchParams.get("size")).toBe("20");
-    expect(lastUrl.searchParams.has("entityType")).toBe(false);
+    expect(lastUrl.searchParams.get("entityType")).toBe("AdminUser");
+    expect(lastUrl.searchParams.has("to")).toBe(false);
   });
 
   it("coversTheWholeLastMinuteOfTheRange", async () => {
@@ -101,8 +103,8 @@ describe("AuditLogPage", () => {
     await screen.findByRole("table", { name: "Registros de auditoria" });
 
     const lastUrl = new URL((fetchStub.mock.calls.at(-1)![0] as Request).url);
-    expect(lastUrl.searchParams.get("from")).toBe(new Date("2026-12-20T10:15").toISOString());
-    expect(lastUrl.searchParams.get("to")).toBe(new Date("2026-12-20T10:16").toISOString());
+    expect(lastUrl.searchParams.get("from")).toBe("2026-12-20T13:15:00.000Z");
+    expect(lastUrl.searchParams.get("to")).toBe("2026-12-20T13:16:00.000Z");
   });
 
   it("rejectsAnInvertedRangeWithoutRequesting", async () => {
@@ -120,6 +122,42 @@ describe("AuditLogPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("rejectsADateOutOfRangeWithoutRequesting", async () => {
+    const fetchStub = stubAudit(() => Response.json(page([ENTRY])));
+
+    render(<AuditLogPage />);
+    await screen.findByRole("table", { name: "Registros de auditoria" });
+    const from = screen.getByLabelText("De");
+    expect(from).toHaveAttribute("max", "9999-12-31T23:59");
+    expect(screen.getByLabelText("Até")).toHaveAttribute("max", "9999-12-31T23:59");
+    fireEvent.change(from, { target: { value: "275760-01-01T00:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Informe uma data válida, até 31/12/9999 23:59.");
+    expect(from).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Até")).not.toHaveAttribute("aria-invalid");
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+  });
+
+  it("offersKnownRecordTypesAndActionsByLabel", async () => {
+    stubAudit(() => Response.json(page([ENTRY])));
+
+    render(<AuditLogPage />);
+    await screen.findByRole("table", { name: "Registros de auditoria" });
+
+    const actions = within(screen.getByLabelText("Ação")).getAllByRole("option");
+    expect(actions.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
+      ["Todos", ""],
+      ["Login no painel", "ADMIN_LOGIN"],
+      ["Logout do painel", "ADMIN_LOGOUT"],
+    ]);
+    const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
+    expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
+      ["Todos", ""],
+      ["Usuário do admin", "AdminUser"],
+    ]);
   });
 
   it("showsEmptyState", async () => {

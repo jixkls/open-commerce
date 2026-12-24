@@ -2,6 +2,7 @@ package org.opencommerce.shared.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -40,6 +41,12 @@ class FieldChangeTest {
         assertThat(FieldChange.between(before, Map.of("description", "new")))
                 .containsExactly(new FieldChange("description", null, "new"));
         assertThat(FieldChange.between(before, before)).isEmpty();
+    }
+
+    @Test
+    void rendersDecimalsWithoutScientificNotation() {
+        assertThat(FieldChange.between(Map.of("total", new BigDecimal("1E+7")), Map.of("total", new BigDecimal("19.90"))))
+                .containsExactly(new FieldChange("total", "10000000", "19.90"));
     }
 
     private enum Role {

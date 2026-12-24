@@ -162,8 +162,10 @@ class AuditLogIT {
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(1);
         assertThat(search("entityId", productId.toString(), "action", " create_product "))
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(1);
-        assertThat(search("entityId", productId.toString(), "entityType", "product"))
+        assertThat(search("entityId", productId.toString(), "entityType", "Product"))
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(2);
+        assertThat(search("entityId", productId.toString(), "entityType", "product"))
+                .bodyJson().extractingPath("$.totalItems").isEqualTo(0);
         assertThat(search("entityId", productId.toString(), "entityType", "Order"))
                 .bodyJson().extractingPath("$.totalItems").isEqualTo(0);
         assertThat(search("entityId", productId.toString(), "author", "AUDIT-ADMIN"))
