@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
 import { safeReturnPath } from "./lib/safeReturnPath";
 import { LoginPage } from "./pages/LoginPage";
+import { RedirectsPage } from "./pages/RedirectsPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
 import { AdminShell } from "./shell/AdminShell";
@@ -112,7 +113,13 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
                 <Route
                   key={item.id}
                   path={item.segment}
-                  element={<SectionPlaceholderPage world={world} item={item} />}
+                  element={
+                    world.id === "store" && item.id === "redirects" ? (
+                      <RedirectsPage />
+                    ) : (
+                      <SectionPlaceholderPage world={world} item={item} />
+                    )
+                  }
                 />
               ))}
           </Route>
