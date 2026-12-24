@@ -726,8 +726,8 @@ stateDiagram-v2
 
 #### `admin_user` (`identity`) — soft delete
 
-- **Para que serve:** Contas da equipe que opera o painel admin (dono, administrador, gerente e operador), com senha forte e 2FA obrigatório.
-- **Por que existe:** Separada de customer porque tem regras de segurança próprias: senha Argon2id, papéis, 2FA obrigatório e proteção ao último OWNER.
+- **Para que serve:** Contas da equipe que opera o painel admin (administrador, gerente e operador), com senha forte e 2FA obrigatório.
+- **Por que existe:** Separada de customer porque tem regras de segurança próprias: senha Argon2id, papéis, 2FA obrigatório e proteção ao último ADMIN.
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
@@ -741,18 +741,17 @@ stateDiagram-v2
 | `active` | `boolean` | — | Desativa um ex-funcionário sem apagar o histórico de auditoria dele (soft delete). |
 
 - **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL`
-- **Regras na aplicação:** Último `OWNER` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout`.
-- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 entram na migração dele; o papel `MANAGER` e a tabela `admin_user_module` entraram no F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
+- **Regras na aplicação:** Último `ADMIN` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout`.
+- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 entram na migração dele; o papel `OWNER` foi migrado para `ADMIN`, o papel `MANAGER` e a tabela `admin_user_module` entraram no F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
 - **Enums:** `role`:
-  - `OWNER` — nível 4: acesso total (todos os módulos implícitos), gerencia qualquer papel mantendo o último ativo
-  - `ADMIN` — nível 3: gestão completa da loja (todos os módulos implícitos), gerencia `MANAGER` e `OPERATOR`
+  - `ADMIN` — nível 3: acesso total (todos os módulos implícitos), gerencia qualquer papel mantendo o último ativo
   - `MANAGER` — nível 2: módulos atribuídos em `admin_user_module`, gerencia `OPERATOR` dentro dos próprios módulos
   - `OPERATOR` — nível 1: operação restrita aos módulos atribuídos em `admin_user_module`, sem gestão de usuários
 
 #### `admin_user_module` (`identity`)
 
 - **Para que serve:** Armazena os módulos explicitamente concedidos a cada conta `MANAGER` ou `OPERATOR` (autorização granular por módulo).
-- **Por que existe:** Garante integridade no banco (`PK`, `FK RESTRICT`, `CHECK`) em vez de usar `jsonb` ou criar explosão de papéis fixos; `OWNER` e `ADMIN` não gravam linhas aqui porque têm acesso implícito a todos os módulos.
+- **Por que existe:** Garante integridade no banco (`PK`, `FK RESTRICT`, `CHECK`) em vez de usar `jsonb` ou criar explosão de papéis fixos; `ADMIN` não grava linhas aqui porque tem acesso implícito a todos os módulos.
 
 | Coluna | Tipo | Chave | O que faz |
 |---|---|---|---|
@@ -760,7 +759,7 @@ stateDiagram-v2
 | `module` | `varchar(40)` | `PK` | Identificador do módulo concedido. |
 
 - **Restrições no banco:** `PK composta (admin_user_id, module)` · `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(module IN ('CATALOG', 'ORDERS', 'CUSTOMERS', 'COUPONS', 'CONTENT', 'EMAILS', 'AUDIT', 'INTEGRATIONS', 'MERCADO_LIVRE'))`
-- **Regras na aplicação:** `OWNER` e `ADMIN` mantêm zero linhas nesta tabela (acesso implícito a todos os módulos); `MANAGER` e `OPERATOR` recebem apenas subconjunto dos módulos efetivos de quem atribuiu (`AdminAccessPolicy`).
+- **Regras na aplicação:** `ADMIN` mantém zero linhas nesta tabela (acesso implícito a todos os módulos); `MANAGER` e `OPERATOR` recebem apenas subconjunto dos módulos efetivos de quem atribuiu (`AdminAccessPolicy`).
 - **Nota de implementação:** criada no F1-8 (migração `V8__admin_role_hierarchy_and_modules.sql`).
 - **Enums:** `module`:
   - `CATALOG` — produtos, categorias e estoque
@@ -844,4 +843,4 @@ stateDiagram-v2
 8. **Bloqueio de login sem Redis (`login_lockout`):** persiste bloqueio progressivo por conta e por IP do admin (`AUR-19`) e rate limit de envio de código OTP (`AUR-35`) no Postgres atrás de uma interface, permitindo migração trivial para Redis no futuro.
 9. **Parcelas e estorno parcial em `payment`:** `installments` (`smallint`, padrão `1`) serve apenas para exibição (sem tabela de parcelas); `refunded_amount` (`numeric(12,2)`, padrão `0`) suporta estorno parcial e total (`AUR-66`).
 10. **Carrinho anônimo × cliente sem login:** visitantes recebem um `cart` com `customer_id = NULL` e `anonymous_token` em cookie `HttpOnly`; no checkout sem senha, o cliente é criado/reaproveitado por CPF/CNPJ sem expor dados antigos, e um login posterior por código de 6 dígitos funde os carrinhos somando quantidades.
-11. **Hierarquia de papéis e módulos atribuíveis (`admin_user_module`, AUR-85):** adota hierarquia estrita `OWNER > ADMIN > MANAGER > OPERATOR` (mantendo `OWNER` no topo com bootstrap e proteção do último ativo) e separa **quem gerencia quem** (`AdminRole`) de **o que acessa** (`AdminModule`). Módulos para `MANAGER` e `OPERATOR` ficam na tabela normalizada `admin_user_module` com `PK (admin_user_id, module)`, `FK ON DELETE RESTRICT` e `CHECK`, evitando `jsonb` sem validação no banco e mantendo delegação anti-escalação via `AdminAccessPolicy`.
+11. **Hierarquia de papéis e módulos atribuíveis (`admin_user_module`, AUR-85):** remove o papel redundante `OWNER` e adota hierarquia estrita `ADMIN > MANAGER > OPERATOR` (com bootstrap e proteção do último `ADMIN` ativo), separando **quem gerencia quem** (`AdminRole`) de **o que acessa** (`AdminModule`). Módulos para `MANAGER` e `OPERATOR` ficam na tabela normalizada `admin_user_module` com `PK (admin_user_id, module)`, `FK ON DELETE RESTRICT` e `CHECK`, evitando `jsonb` sem validação no banco e mantendo delegação anti-escalação via `AdminAccessPolicy`.
