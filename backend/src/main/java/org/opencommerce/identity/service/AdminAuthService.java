@@ -40,14 +40,12 @@ public class AdminAuthService {
         this.auditLogService = auditLogService;
     }
 
-    /** Authenticates and records the login in the audit log; failed attempts are not recorded. */
     public Authentication login(AdminLoginRequest request, String clientIp) {
         Authentication authentication = authenticate(request, clientIp);
         auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGIN);
         return authentication;
     }
 
-    /** Must run before the security context is cleared, while the admin is still known. */
     public void recordLogout(Authentication authentication) {
         auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGOUT);
     }

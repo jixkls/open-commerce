@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
 import java.util.List;
 
-/** One Envers revision of an entity: who changed it, when, how, and which fields changed. */
 public record EntityRevision(
         @Schema(requiredMode = RequiredMode.REQUIRED) long revision,
         @Schema(requiredMode = RequiredMode.REQUIRED) Instant changedAt,

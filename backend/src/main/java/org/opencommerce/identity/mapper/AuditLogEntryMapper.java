@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Hand-written (not MapStruct) because the stored before/after JSON becomes a list of changed fields. */
 @Component
 public class AuditLogEntryMapper {
 

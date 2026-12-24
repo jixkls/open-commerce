@@ -16,7 +16,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
-/** Append-only: the table rejects UPDATE, DELETE and TRUNCATE (V8__audit_log.sql), so there are no setters. */
 @Entity
 @Immutable
 @Table(name = "audit_log")

@@ -13,7 +13,6 @@ import { UserMenu } from "./shell/UserMenu";
 import { DEFAULT_WORLDS, filterWorldForUser, getAllWorldItems, getDefaultWorld } from "./worlds/worlds";
 import type { WorldDefinition, WorldId, WorldNavItem } from "./worlds/worlds";
 
-// Sections that already have a screen; every other item keeps the placeholder.
 const SECTION_PAGES: Partial<Record<`${WorldId}:${string}`, ComponentType>> = {
   "store:audit": AuditLogPage,
 };

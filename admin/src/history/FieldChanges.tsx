@@ -4,7 +4,6 @@ export type FieldChange = components["schemas"]["FieldChange"];
 
 export interface FieldChangesProps {
   changes: readonly FieldChange[];
-  /** Display names by field; fields without a label are shown as they come from the API. */
   fieldLabels?: Readonly<Record<string, string>>;
 }
 
@@ -14,7 +13,6 @@ function display(value: string | null | undefined) {
   return value == null || value === "" ? EMPTY_VALUE : value;
 }
 
-/** Field, before and after of each change; shared by the audit log and every record history. */
 export function FieldChanges({ changes, fieldLabels = {} }: FieldChangesProps) {
   if (changes.length === 0) {
     return <p className="text-[13px] text-[var(--ink-tertiary)]">Sem alteração de campos.</p>;

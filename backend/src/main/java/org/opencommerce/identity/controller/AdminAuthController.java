@@ -8,6 +8,8 @@ import org.opencommerce.identity.dto.AdminLoginRequest;
 import org.opencommerce.identity.dto.AdminSessionResponse;
 import org.opencommerce.identity.dto.AdminUserResponse;
 import org.opencommerce.identity.service.AdminAuthService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/auth")
 public class AdminAuthController {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AdminAuthController.class);
 
     private final AdminAuthService adminAuthService;
     private final SecurityContextRepository securityContextRepository;
@@ -70,9 +74,13 @@ public class AdminAuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        // Read the admin before the handler clears the context, so the logout is attributed to them.
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        adminAuthService.recordLogout(authentication);
-        securityContextLogoutHandler.logout(httpRequest, httpResponse, authentication);
+        try {
+            adminAuthService.recordLogout(authentication);
+        } catch (RuntimeException auditFailure) {
+            LOGGER.warn("Could not record the logout of {} in the audit log", authentication.getName(), auditFailure);
+        } finally {
+            securityContextLogoutHandler.logout(httpRequest, httpResponse, authentication);
+        }
     }
 }

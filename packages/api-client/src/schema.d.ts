@@ -68,22 +68,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{id}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getAdminUserHistory"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/store/meta": {
         parameters: {
             query?: never;
@@ -146,16 +130,6 @@ export interface components {
             totalItems: number;
             /** Format: int32 */
             totalPages: number;
-        };
-        EntityRevision: {
-            /** Format: date-time */
-            changedAt: string;
-            changedBy: string;
-            changes: components["schemas"]["FieldChange"][];
-            /** @enum {string} */
-            kind: "CREATED" | "UPDATED" | "DELETED";
-            /** Format: int64 */
-            revision: number;
         };
         FieldChange: {
             after?: string | null;
@@ -262,28 +236,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSessionResponse"];
-                };
-            };
-        };
-    };
-    getAdminUserHistory: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EntityRevision"][];
                 };
             };
         };

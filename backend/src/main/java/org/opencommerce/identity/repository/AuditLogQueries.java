@@ -4,6 +4,7 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.util.List;
+import java.util.Locale;
 import org.opencommerce.identity.dto.AuditLogSearch;
 import org.opencommerce.identity.entity.AuditLogEntry;
 import org.opencommerce.identity.entity.QAdminUser;
@@ -22,7 +23,6 @@ public class AuditLogQueries {
         this.queryFactory = queryFactory;
     }
 
-    /** Newest first, with the author already loaded. */
     public List<AuditLogEntry> search(AuditLogSearch search, long offset, int limit) {
         return queryFactory.selectFrom(ENTRY)
                 .join(ENTRY.adminUser, AUTHOR).fetchJoin()
@@ -49,13 +49,13 @@ public class AuditLogQueries {
             where.and(AUTHOR.email.containsIgnoreCase(author).or(AUTHOR.name.containsIgnoreCase(author)));
         }
         if (hasText(search.entityType())) {
-            where.and(ENTRY.entityType.eq(search.entityType().strip()));
+            where.and(ENTRY.entityType.equalsIgnoreCase(search.entityType().strip()));
         }
         if (search.entityId() != null) {
             where.and(ENTRY.entityId.eq(search.entityId()));
         }
         if (hasText(search.action())) {
-            where.and(ENTRY.action.eq(search.action().strip()));
+            where.and(ENTRY.action.eq(search.action().strip().toUpperCase(Locale.ROOT)));
         }
         if (search.from() != null) {
             where.and(ENTRY.occurredAt.goe(search.from()));

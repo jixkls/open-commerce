@@ -10,7 +10,7 @@ Documentos relacionados: [Arquitetura](architecture.md) · [Segurança](security
 
 ## 1. Estrutura real hoje (`shared`)
 
-Até o momento, apenas o módulo `shared` possui classes Java além de `package-info.java`, organizadas em seis subpacotes:
+Hoje, além do `shared`, só os módulos `identity` e `storage` têm classes Java além de `package-info.java`. O `shared` está organizado em seis subpacotes:
 
 | Subpacote existente | Arquivos                                                                                                                                                                                                                                           | Papel                                                                                                            |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ Até o momento, apenas o módulo `shared` possui classes Java além de `package-
 | `persistence/`      | `backend/src/main/java/org/opencommerce/shared/persistence/`: `AuditPersistenceConfig.java`, `AuditRevision.java`, `AuditRevisionListener.java`, `BaseEntity.java`, `CurrentActorProvider.java`, `EntityHistoryReader.java`, `EntityRevision.java`, `FieldChange.java`, `QuerydslConfig.java`, `RevisionKind.java`, `SystemActorProvider.java` | Bean `JPAQueryFactory`, entidade base e auditoria com Envers                                                     |
 | `web/`              | `backend/src/main/java/org/opencommerce/shared/web/`: `GlobalExceptionHandler.java`, `MetaController.java`, `StoreMetaResponse.java`                                                                                                               | Endpoint `GET /api/store/meta` com seu DTO e tratamento global de erros em `ProblemDetail`                       |
 
-Os outros 14 módulos ainda contêm apenas o `package-info.java` (listados em [architecture.md](architecture.md)).
+Os outros 12 módulos ainda contêm apenas o `package-info.java` (listados em [architecture.md](architecture.md)).
 
 > **Diferença intencional para observar:** o design (§6) propõe `controller/` e `dto/` para os módulos de domínio; no `shared` atual, o endpoint e seu record ficam juntos em `web/`. A convenção de camadas abaixo guia o código novo de domínio — desvios justificados podem ser discutidos no PR.
 
@@ -110,8 +110,8 @@ Garantido por: `backend/src/test/java/org/opencommerce/ModularityTest.java`.
 
 ### Como auditar uma entidade nova (F1-5)
 
-1. Anote a entidade com `@Audited` (`org.hibernate.envers`) e use `@NotAudited` nos campos que não podem aparecer no histórico (segredos e hashes), como `password_hash` em `backend/src/main/java/org/opencommerce/identity/entity/AdminUser.java`.
-2. Na mesma migração da tabela, crie `<tabela>_aud` com `id`, `rev` (FK para `audit_revision (id)` com `ON DELETE RESTRICT`), `revtype` e as colunas auditadas (anuláveis), mais os dois triggers de `forbid_update_delete()`. Modelo: `backend/src/main/resources/db/migration/V9__admin_user_aud.sql`. `AuditHistoryPolicyIT` falha se faltar a tabela ou os triggers.
+1. Anote a entidade com `@Audited` (`org.hibernate.envers`) e use `@NotAudited` nos campos que não podem aparecer no histórico (segredos e hashes).
+2. Na mesma migração da tabela, crie `<tabela>_aud` com `id`, `rev` (FK para `audit_revision (id)` com `ON DELETE RESTRICT`), `revtype` e as colunas auditadas (anuláveis), mais os dois triggers de `forbid_update_delete()`. Modelo: `sample_record_aud` em `backend/src/test/resources/db/testfixture/base/V9100__sample_record.sql`. `AuditHistoryPolicyIT` falha se faltar a tabela ou os triggers.
 3. Em toda escrita feita pelo admin, chame `AdminAuditLog.record(action, entityType, entityId, before, after)` (API pública do `identity`) dentro da transação do `service/`, com o estado antes e depois em `Map` e sem segredos. Fora de transação a chamada falha (`Propagation.MANDATORY`), e sem admin autenticado ela lança `IllegalStateException`.
-4. Exponha o histórico em `GET /api/admin/<recurso>/{id}/history`, com `@OwnerOrAdmin`, usando `EntityHistoryReader.read(Entidade.class, id, snapshot)`; a mesma função `snapshot` pode montar o `before`/`after` do passo 3. Exemplo: `AdminUserController` com `AdminUserHistoryService`.
-5. Regenere o contrato (passo 4 do guia acima) e mostre o histórico na tela do cadastro com `<EntityHistory endpoint="/api/admin/<recurso>/{id}/history" id={id} />` (`admin/src/history/EntityHistory.tsx`).
+4. Exponha o histórico em `GET /api/admin/<recurso>/{id}/history`, com o `@RequireModule` do cadastro, usando `EntityHistoryReader.read(Entidade.class, id, snapshot)`; a mesma função `snapshot` pode montar o `before`/`after` do passo 3.
+5. Regenere o contrato (passo 4 do guia acima) e mostre o histórico na tela do cadastro com `<EntityHistory id={id} load={...} />` (`admin/src/history/EntityHistory.tsx`), onde `load` busca `GET /api/admin/<recurso>/{id}/history` pelo `getApi()`. O tipo `EntityRevision` fica em `EntityHistory.tsx` até o primeiro endpoint de histórico entrar no contrato.

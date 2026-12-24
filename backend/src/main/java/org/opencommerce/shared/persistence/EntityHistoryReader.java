@@ -11,10 +11,6 @@ import org.hibernate.envers.query.AuditEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reads the Envers history of any {@code @Audited} entity. The caller decides which fields are shown through
- * {@code snapshot}, so secrets and internal columns never reach the API.
- */
 @Component
 public class EntityHistoryReader {
 
@@ -24,10 +20,7 @@ public class EntityHistoryReader {
         this.entityManager = entityManager;
     }
 
-    /**
-     * Returns the revisions of one entity, newest first. {@code snapshot} must return a map that tolerates
-     * {@code null} values (e.g. {@link java.util.LinkedHashMap}), in the order the fields should be shown.
-     */
+    // snapshot must tolerate null values (e.g. LinkedHashMap, not Map.of) and never expose secrets.
     @Transactional(readOnly = true)
     public <T> List<EntityRevision> read(Class<T> entityClass, Object id,
             Function<? super T, ? extends Map<String, ?>> snapshot) {

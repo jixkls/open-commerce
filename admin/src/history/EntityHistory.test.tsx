@@ -1,81 +1,84 @@
-import { createApiClient } from "@open-commerce/api-client";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getApi } from "../lib/api";
+import { describe, expect, it, vi } from "vitest";
 import { EntityHistory } from "./EntityHistory";
-import { ADMIN_USER_FIELD_LABELS } from "./format";
+import type { EntityRevision } from "./EntityHistory";
 
-vi.mock("../lib/api");
+const RECORD_ID = "9b2f3c1e-0000-4000-8000-000000000001";
 
-const USER_ID = "9b2f3c1e-0000-4000-8000-000000000001";
-
-function stubHistory(respond: (request: Request) => Response) {
-  const fetchStub = vi.fn(async (input: RequestInfo | URL) => respond(input as Request));
-  vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
-  return fetchStub;
-}
+const REVISIONS: EntityRevision[] = [
+  {
+    revision: 7,
+    changedAt: "2026-12-20T10:15:30Z",
+    changedBy: "dono@loja.com",
+    kind: "UPDATED",
+    changes: [{ field: "price", before: "10.00", after: "12.00" }],
+  },
+  {
+    revision: 3,
+    changedAt: "2026-12-19T09:00:00Z",
+    changedBy: "system",
+    kind: "CREATED",
+    changes: [{ field: "name", before: null, after: "Camiseta" }],
+  },
+];
 
 describe("EntityHistory", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("listsRevisionsWithAuthorAndFieldChanges", async () => {
-    const fetchStub = stubHistory(() =>
-      Response.json([
-        {
-          revision: 7,
-          changedAt: "2026-12-20T10:15:30Z",
-          changedBy: "dono@loja.com",
-          kind: "UPDATED",
-          changes: [{ field: "role", before: "OPERATOR", after: "ADMIN" }],
-        },
-        {
-          revision: 3,
-          changedAt: "2026-12-19T09:00:00Z",
-          changedBy: "system",
-          kind: "CREATED",
-          changes: [{ field: "name", before: null, after: "Ana" }],
-        },
-      ]),
-    );
+    const load = vi.fn<(id: string) => Promise<EntityRevision[]>>(async () => REVISIONS);
 
-    render(
-      <EntityHistory endpoint="/api/admin/users/{id}/history" id={USER_ID} fieldLabels={ADMIN_USER_FIELD_LABELS} />,
-    );
+    render(<EntityHistory id={RECORD_ID} load={load} fieldLabels={{ price: "Preço" }} />);
 
     const items = await screen.findAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Alterado");
     expect(items[0]).toHaveTextContent("dono@loja.com");
-    expect(within(items[0]).getByRole("rowheader", { name: "Papel" })).toBeInTheDocument();
-    expect(within(items[0]).getByText("OPERATOR")).toBeInTheDocument();
-    expect(within(items[0]).getByText("ADMIN")).toBeInTheDocument();
+    expect(within(items[0]).getByRole("rowheader", { name: "Preço" })).toBeInTheDocument();
+    expect(within(items[0]).getByText("10.00")).toBeInTheDocument();
+    expect(within(items[0]).getByText("12.00")).toBeInTheDocument();
     expect(items[1]).toHaveTextContent("Criado");
     expect(within(items[1]).getByText("—")).toBeInTheDocument();
-
-    const request = fetchStub.mock.calls[0][0] as Request;
-    expect(new URL(request.url).pathname).toBe(`/api/admin/users/${USER_ID}/history`);
+    expect(load).toHaveBeenCalledExactlyOnceWith(RECORD_ID);
   });
 
   it("showsEmptyState", async () => {
-    stubHistory(() => Response.json([]));
-
-    render(<EntityHistory endpoint="/api/admin/users/{id}/history" id={USER_ID} />);
+    render(<EntityHistory id={RECORD_ID} load={async () => []} />);
 
     expect(await screen.findByRole("status")).toHaveTextContent("Nenhuma alteração registrada.");
   });
 
   it("showsErrorAndRetries", async () => {
-    let calls = 0;
-    stubHistory(() => (++calls === 1 ? new Response(null, { status: 500 }) : Response.json([])));
+    const load = vi.fn<(id: string) => Promise<EntityRevision[]>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce([]);
 
-    render(<EntityHistory endpoint="/api/admin/users/{id}/history" id={USER_ID} />);
+    render(<EntityHistory id={RECORD_ID} load={load} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar o histórico.");
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Nenhuma alteração registrada.");
-    expect(calls).toBe(2);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesNotReloadWhenTheParentPassesANewCallback", async () => {
+    const load = vi.fn<(id: string) => Promise<EntityRevision[]>>(async () => REVISIONS);
+    const { rerender } = render(<EntityHistory id={RECORD_ID} load={(id) => load(id)} />);
+    await screen.findAllByRole("listitem");
+
+    rerender(<EntityHistory id={RECORD_ID} load={(id) => load(id)} />);
+
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("labelsEachSectionWithItsOwnTitle", async () => {
+    render(
+      <>
+        <EntityHistory id={RECORD_ID} load={async () => []} title="Histórico A" />
+        <EntityHistory id={RECORD_ID} load={async () => []} title="Histórico B" />
+      </>,
+    );
+
+    expect(await screen.findByRole("region", { name: "Histórico A" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Histórico B" })).toBeInTheDocument();
   });
 });

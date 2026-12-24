@@ -33,7 +33,6 @@ public class AuditLogController {
         this.auditLogService = auditLogService;
     }
 
-    /** Newest first. {@code author} matches part of the e-mail or name; {@code from} inclusive, {@code to} exclusive. */
     @Operation(operationId = "searchAuditLog")
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     AuditLogPageResponse search(

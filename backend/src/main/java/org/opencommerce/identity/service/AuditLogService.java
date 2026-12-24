@@ -1,5 +1,6 @@
 package org.opencommerce.identity.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.opencommerce.identity.AdminAuditLog;
@@ -45,10 +46,6 @@ public class AuditLogService implements AdminAuditLog {
         save(signedInAdmin(), action, entityType, entityId, before, after);
     }
 
-    /**
-     * Records a successful login or a logout of {@code email}. Runs in its own transaction because the
-     * authentication flow has none; failed attempts are not recorded, since they may have no known admin.
-     */
     @Transactional
     public void recordAuthentication(String email, String action) {
         AdminUser adminUser = adminUserRepository.findByEmail(email)
@@ -59,6 +56,9 @@ public class AuditLogService implements AdminAuditLog {
     @Transactional(readOnly = true)
     public AuditLogPageResponse search(AuditLogSearch search, int page, int size) {
         long totalItems = auditLogQueries.count(search);
+        if (totalItems == 0) {
+            return new AuditLogPageResponse(List.of(), page, size, 0, 0);
+        }
         var items = auditLogQueries.search(search, (long) page * size, size).stream()
                 .map(auditLogEntryMapper::toResponse)
                 .toList();

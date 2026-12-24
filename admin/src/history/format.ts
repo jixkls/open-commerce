@@ -1,4 +1,8 @@
-const DATE_TIME = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+const DATE_TIME = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "medium",
+  timeZone: "America/Sao_Paulo",
+});
 
 export function formatDateTime(iso: string): string {
   return DATE_TIME.format(new Date(iso));
@@ -11,11 +15,4 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
 
 export const ENTITY_LABELS: Readonly<Record<string, string>> = {
   AdminUser: "Usuário do admin",
-};
-
-export const ADMIN_USER_FIELD_LABELS: Readonly<Record<string, string>> = {
-  name: "Nome",
-  email: "E-mail",
-  role: "Papel",
-  active: "Ativo",
 };

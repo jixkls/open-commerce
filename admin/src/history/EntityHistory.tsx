@@ -1,24 +1,19 @@
-import type { components, paths } from "@open-commerce/api-client";
-import { useCallback, useEffect, useState } from "react";
-import { getApi } from "../lib/api";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FieldChanges } from "./FieldChanges";
+import type { FieldChange } from "./FieldChanges";
 import { formatDateTime } from "./format";
 
-export type EntityRevision = components["schemas"]["EntityRevision"];
-
-/** Every API path shaped `/{id}/history` that answers with the shared EntityRevision list. */
-export type HistoryEndpoint = {
-  [P in keyof paths]: paths[P] extends {
-    get: { responses: { 200: { content: { "application/json": EntityRevision[] } } } };
-  }
-    ? P
-    : never;
-}[keyof paths];
+export interface EntityRevision {
+  revision: number;
+  changedAt: string;
+  changedBy: string;
+  kind: "CREATED" | "UPDATED" | "DELETED";
+  changes: FieldChange[];
+}
 
 export interface EntityHistoryProps {
-  /** History route of the record type, e.g. "/api/admin/users/{id}/history". */
-  endpoint: HistoryEndpoint;
   id: string;
+  load: (id: string) => Promise<EntityRevision[]>;
   fieldLabels?: Readonly<Record<string, string>>;
   title?: string;
 }
@@ -34,10 +29,15 @@ type State =
   | { status: "error" }
   | { status: "ready"; revisions: EntityRevision[] };
 
-/** Change history of any audited record: who changed it, when, and each field before and after. */
-export function EntityHistory({ endpoint, id, fieldLabels, title = "Histórico de alterações" }: EntityHistoryProps) {
+export function EntityHistory({ id, load, fieldLabels, title = "Histórico de alterações" }: EntityHistoryProps) {
+  const titleId = useId();
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const loadRef = useRef(load);
+
+  useEffect(() => {
+    loadRef.current = load;
+  });
 
   const reload = useCallback(() => {
     setState({ status: "loading" });
@@ -47,11 +47,10 @@ export function EntityHistory({ endpoint, id, fieldLabels, title = "Histórico d
   useEffect(() => {
     let cancelled = false;
 
-    getApi()
-      .GET(endpoint, { params: { path: { id } } })
-      .then(({ data }) => {
-        if (cancelled) return;
-        setState(data ? { status: "ready", revisions: data } : { status: "error" });
+    loadRef
+      .current(id)
+      .then((revisions) => {
+        if (!cancelled) setState({ status: "ready", revisions });
       })
       .catch(() => {
         if (!cancelled) setState({ status: "error" });
@@ -60,11 +59,11 @@ export function EntityHistory({ endpoint, id, fieldLabels, title = "Histórico d
     return () => {
       cancelled = true;
     };
-  }, [endpoint, id, attempt]);
+  }, [id, attempt]);
 
   return (
-    <section aria-labelledby="entity-history-title" className="flex flex-col gap-3">
-      <h3 id="entity-history-title" className="text-base font-semibold text-[var(--ink-primary)]">
+    <section aria-labelledby={titleId} className="flex flex-col gap-3">
+      <h3 id={titleId} className="text-base font-semibold text-[var(--ink-primary)]">
         {title}
       </h3>
 
