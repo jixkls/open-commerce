@@ -20,7 +20,7 @@ COPY packages/api-client packages/api-client
 RUN yarn workspace admin build
 
 # ---- runtime ----
-FROM nginx:1.30.9-alpine3.24
+FROM nginx:1.31-alpine3.24
 COPY admin/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /workspace/admin/dist /usr/share/nginx/html
 EXPOSE 80
