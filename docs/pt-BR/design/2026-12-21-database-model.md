@@ -783,12 +783,12 @@ stateDiagram-v2
 | `admin_user_id` | `uuid` | `FK` | Qual usuário admin executou a ação. |
 | `action` | `varchar` | — | Nome da operação executada (ex.: UPDATE_PRODUCT, CANCEL_ORDER). |
 | `entity_type` | `varchar` | — | Tipo do registro afetado (ex.: Product, Order, Coupon). |
-| `entity_id` | `uuid` | — | ID do registro afetado. |
+| `entity_id` | `uuid` | — | ID do registro afetado; NULL quando a ação não tem um registro único. |
 | `before_state` | `jsonb` | — | Estado do registro antes da alteração (NULL em criações). |
-| `after_state` | `jsonb` | — | Estado do registro depois da alteração. |
+| `after_state` | `jsonb` | — | Estado do registro depois da alteração (NULL em remoções). |
 | `occurred_at` | `timestamptz` | — | Data/hora exata (UTC) da ação. |
 
-- **Restrições no banco:** `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · Triggers `forbid_update_delete()` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` e `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
+- **Restrições no banco:** `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(action ~ '^[A-Z][A-Z0-9_]*$')` (UPPER_SNAKE_CASE) · `entity_id` anulável · Triggers `forbid_update_delete()` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` e `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 
 #### `login_lockout` (`identity`)
 

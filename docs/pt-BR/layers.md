@@ -10,7 +10,7 @@ Documentos relacionados: [Arquitetura](architecture.md) · [Segurança](security
 
 ## 1. Estrutura real hoje (`shared`)
 
-Até o momento, apenas o módulo `shared` possui classes Java além de `package-info.java`, organizadas em seis subpacotes:
+Hoje, além do `shared`, só os módulos `identity` e `storage` têm classes Java além de `package-info.java`. O `shared` está organizado em seis subpacotes:
 
 | Subpacote existente | Arquivos                                                                                                                                                                                                                                           | Papel                                                                                                            |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -18,10 +18,10 @@ Até o momento, apenas o módulo `shared` possui classes Java além de `package-
 | `crypto/`           | `backend/src/main/java/org/opencommerce/shared/crypto/`: `AesGcmSecretCipher.java`, `EncryptionProperties.java`, `SecretCipher.java`                                                                                                               | Cifra AES-256-GCM dos segredos guardados no banco e a chave (`opencommerce.security.encryption-key`)             |
 | `error/`            | `backend/src/main/java/org/opencommerce/shared/error/`: `BusinessException.java`, `NotFoundException.java`, `TooManyAttemptsException.java`                                                                                                        | Exceções de regra de negócio (422), de recurso inexistente (404) e de excesso de tentativas (429)                |
 | `event/`            | `backend/src/main/java/org/opencommerce/shared/event/`: `EventResubmissionJob.java`, `EventResubmissionProperties.java`                                                                                                                            | Reenvio agendado dos eventos do Spring Modulith que falharam                                                     |
-| `persistence/`      | `backend/src/main/java/org/opencommerce/shared/persistence/`: `AuditPersistenceConfig.java`, `AuditRevision.java`, `AuditRevisionListener.java`, `BaseEntity.java`, `CurrentActorProvider.java`, `QuerydslConfig.java`, `SystemActorProvider.java` | Bean `JPAQueryFactory`, entidade base e auditoria com Envers                                                     |
+| `persistence/`      | `backend/src/main/java/org/opencommerce/shared/persistence/`: `AuditPersistenceConfig.java`, `AuditRevision.java`, `AuditRevisionListener.java`, `BaseEntity.java`, `CurrentActorProvider.java`, `EntityHistoryReader.java`, `EntityRevision.java`, `FieldChange.java`, `QuerydslConfig.java`, `RevisionKind.java`, `SystemActorProvider.java` | Bean `JPAQueryFactory`, entidade base e auditoria com Envers                                                     |
 | `web/`              | `backend/src/main/java/org/opencommerce/shared/web/`: `GlobalExceptionHandler.java`, `MetaController.java`, `StoreMetaResponse.java`                                                                                                               | Endpoint `GET /api/store/meta` com seu DTO e tratamento global de erros em `ProblemDetail`                       |
 
-Os outros 14 módulos ainda contêm apenas o `package-info.java` (listados em [architecture.md](architecture.md)).
+Os outros 12 módulos ainda contêm apenas o `package-info.java` (listados em [architecture.md](architecture.md)).
 
 > **Diferença intencional para observar:** o design (§6) propõe `controller/` e `dto/` para os módulos de domínio; no `shared` atual, o endpoint e seu record ficam juntos em `web/`. A convenção de camadas abaixo guia o código novo de domínio — desvios justificados podem ser discutidos no PR.
 
@@ -107,3 +107,11 @@ Garantido por: `backend/src/test/java/org/opencommerce/ModularityTest.java`.
 2. Escolha a **camada** na tabela da seção 2 deste documento.
 3. Se criar uma nova tabela ou alterar coluna, adicione uma migração Flyway em `backend/src/main/resources/db/migration/` (lembrando `ON DELETE RESTRICT` nas FKs e `*_aud` quando a entidade for auditada, conforme `V1__baseline.sql`). Entidades novas estendem `BaseEntity`, e toda tabela de histórico recebe os dois triggers de `forbid_update_delete()` descritos em [architecture.md](architecture.md).
 4. Se mudar qualquer endpoint HTTP ou DTO de resposta, regenere o cliente TypeScript: exporte o OpenAPI com `cd backend && ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OpenApiExportIT`, depois rode `yarn api:generate` na raiz do repositório, e commite `packages/api-client/` junto.
+
+### Como auditar uma entidade nova (F1-5)
+
+1. Anote a entidade com `@Audited` (`org.hibernate.envers`) e use `@NotAudited` nos campos que não podem aparecer no histórico (segredos e hashes).
+2. Na mesma migração da tabela, crie `<tabela>_aud` com `id`, `rev` (FK para `audit_revision (id)` com `ON DELETE RESTRICT`), `revtype` e as colunas auditadas (anuláveis), mais os dois triggers de `forbid_update_delete()`. Modelo: `sample_record_aud` em `backend/src/test/resources/db/testfixture/base/V9100__sample_record.sql`. `AuditHistoryPolicyIT` falha se faltar a tabela ou os triggers.
+3. Em toda escrita feita pelo admin, chame `AdminAuditLog.record(action, entityType, entityId, before, after)` (API pública do `identity`) dentro da transação do `service/`, com o estado antes e depois em `Map` e sem segredos. Fora de transação a chamada falha (`Propagation.MANDATORY`), e sem admin autenticado ela lança `IllegalStateException`.
+4. Exponha o histórico em `GET /api/admin/<recurso>/{id}/history`, com o `@RequireModule` do cadastro, usando `EntityHistoryReader.read(Entidade.class, id, snapshot)`; a mesma função `snapshot` pode montar o `before`/`after` do passo 3.
+5. Regenere o contrato (passo 4 do guia acima) e mostre o histórico na tela do cadastro com `<EntityHistory id={id} load={...} />` (`admin/src/history/EntityHistory.tsx`), onde `load` busca `GET /api/admin/<recurso>/{id}/history` pelo `getApi()`. O tipo `EntityRevision` fica em `EntityHistory.tsx` até o primeiro endpoint de histórico entrar no contrato.

@@ -4,13 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,9 +63,10 @@ class AdminAuthIT {
     void createUsers() {
         cleanUp();
         String passwordHash = passwordEncoder.encode(ADMIN_PASSWORD);
-        adminUserRepository.saveAndFlush(new AdminUser("Admin", ADMIN_EMAIL, passwordHash, AdminRole.ADMIN));
-        adminUserRepository.saveAndFlush(new AdminUser("Manager", MANAGER_EMAIL, passwordHash, AdminRole.MANAGER,
-                Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
+        AdminUserFixtures.ensure(adminUserRepository,
+                new AdminUser("Admin", ADMIN_EMAIL, passwordHash, AdminRole.ADMIN));
+        AdminUserFixtures.ensure(adminUserRepository, new AdminUser("Manager", MANAGER_EMAIL, passwordHash,
+                AdminRole.MANAGER, Set.of(AdminModule.CATALOG, AdminModule.ORDERS)));
         AdminUser inactiveUser = adminUserRepository.saveAndFlush(
                 new AdminUser("Inactive", INACTIVE_EMAIL, passwordHash, AdminRole.ADMIN));
         jdbc.sql("UPDATE admin_user SET active = false WHERE id = :id").param("id", inactiveUser.getId()).update();
@@ -69,7 +76,7 @@ class AdminAuthIT {
     void cleanUp() {
         jdbc.sql("DELETE FROM spring_session").update();
         jdbc.sql("DELETE FROM login_lockout").update();
-        adminUserRepository.deleteAll();
+        AdminUserFixtures.deleteWithoutAuditTrail(jdbc);
     }
 
     @Test
@@ -200,12 +207,76 @@ class AdminAuthIT {
     }
 
     @Test
+    void loginAndLogoutAreRecordedInTheAuditLog() {
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        assertThat(auditActionsSince(start)).containsExactly("ADMIN_LOGIN");
+
+        assertThat(mockMvc.post().uri("/api/admin/auth/logout")
+                .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                .hasStatus(204);
+
+        assertThat(auditActionsSince(start)).containsExactlyInAnyOrder("ADMIN_LOGIN", "ADMIN_LOGOUT");
+        UUID adminId = adminUserRepository.findByEmail(ADMIN_EMAIL).orElseThrow().getId();
+        assertThat(jdbc.sql("""
+                        SELECT DISTINCT admin_user_id FROM audit_log WHERE occurred_at >= :start
+                        """)
+                .param("start", Timestamp.from(start)).query(UUID.class).list())
+                .containsExactly(adminId);
+        assertThat(jdbc.sql("""
+                        SELECT DISTINCT entity_type || ':' || entity_id FROM audit_log WHERE occurred_at >= :start
+                        """)
+                .param("start", Timestamp.from(start)).query(String.class).list())
+                .containsExactly("AdminUser:" + adminId);
+    }
+
+    @Test
+    void logoutEndsTheSessionEvenWhenItCannotBeAudited() {
+        Cookie sessionCookie = login(MANAGER_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        String renamedEmail = "renamed-" + MANAGER_EMAIL;
+        changeEmail(MANAGER_EMAIL, renamedEmail);
+        try {
+            assertThat(mockMvc.post().uri("/api/admin/auth/logout")
+                    .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                    .hasStatus(204);
+            assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                    .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+        } finally {
+            changeEmail(renamedEmail, MANAGER_EMAIL);
+        }
+    }
+
+    @Test
+    void failedLoginsAreNotRecordedInTheAuditLog() {
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        assertThat(login(ADMIN_EMAIL, "wrong-password", null)).hasStatus(401);
+        assertThat(login("nobody@example.com", ADMIN_PASSWORD, null)).hasStatus(401);
+        assertThat(login(INACTIVE_EMAIL, ADMIN_PASSWORD, null)).hasStatus(401);
+
+        assertThat(auditActionsSince(start)).isEmpty();
+    }
+
+    @Test
     void deletedSessionCookieIsTreatedAsLoggedOut() {
         Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
         jdbc.sql("DELETE FROM spring_session").update();
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
                 .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+    }
+
+    private void changeEmail(String from, String to) {
+        jdbc.sql("UPDATE admin_user SET email = :to WHERE email = :from").param("to", to).param("from", from).update();
+    }
+
+    private List<String> auditActionsSince(Instant start) {
+        return jdbc.sql("SELECT action FROM audit_log WHERE occurred_at >= :start")
+                .param("start", Timestamp.from(start))
+                .query(String.class)
+                .list();
     }
 
     private String csrfToken() {
