@@ -46,7 +46,7 @@ public class SecurityConfig {
                         .anyRequest().denyAll())
                 .csrf(csrf -> csrf
                         .spa()
-                        .ignoringRequestMatchers("/api/webhooks/**"))
+                        .ignoringRequestMatchers("/api/webhooks/**", "/api/store/redirects/*/hit"))
                 .formLogin(formLogin -> formLogin.disable())
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .logout(logout -> logout.disable())

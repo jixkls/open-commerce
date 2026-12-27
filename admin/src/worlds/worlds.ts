@@ -98,7 +98,7 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         items: [
           { id: "banners", label: "Banners", segment: "banners", icon: "Image", status: "soon", module: "CONTENT" },
           { id: "blog", label: "Blog", segment: "blog", icon: "FileText", status: "soon", module: "CONTENT" },
-          { id: "redirects", label: "Redirecionamentos", segment: "redirects", icon: "ArrowRightLeft", status: "soon", module: "CONTENT" },
+          { id: "redirects", label: "Redirecionamentos", segment: "redirects", icon: "ArrowRightLeft", status: "ready", module: "CONTENT" },
         ],
       },
       {
