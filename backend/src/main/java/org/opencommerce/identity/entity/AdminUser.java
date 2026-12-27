@@ -153,10 +153,4 @@ public class AdminUser extends BaseEntity {
     public void updateRecoveryCodesJson(String recoveryCodesJson) {
         this.recoveryCodesJson = recoveryCodesJson;
     }
-
-    public void resetTwoFactor() {
-        this.totpSecretEnc = null;
-        this.recoveryCodesJson = null;
-        this.totpLastUsedStep = null;
-    }
 }

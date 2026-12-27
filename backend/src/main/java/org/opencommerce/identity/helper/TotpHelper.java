@@ -1,5 +1,6 @@
 package org.opencommerce.identity.helper;
 
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -23,7 +24,6 @@ public final class TotpHelper {
     private static final String HMAC_ALGORITHM = "HmacSHA1";
     private static final int MODULUS = 1_000_000;
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    private static final int[] BASE32_DECODE = buildDecodeTable();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private TotpHelper() {
@@ -119,8 +119,7 @@ public final class TotpHelper {
         int bitsLeft = 0;
         int index = 0;
         for (int i = 0; i < cleaned.length(); i++) {
-            char ch = cleaned.charAt(i);
-            int val = ch < BASE32_DECODE.length ? BASE32_DECODE[ch] : -1;
+            int val = BASE32_ALPHABET.indexOf(cleaned.charAt(i));
             if (val < 0) {
                 throw new IllegalArgumentException("Invalid Base32 character in TOTP secret");
             }
@@ -163,28 +162,6 @@ public final class TotpHelper {
 
     /** RFC 3986 percent-encoding (spaces become %20, not +). */
     private static String percentEncode(String value) {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        StringBuilder encoded = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) {
-            int ch = b & 0xFF;
-            if ((ch >= 'A' && ch <= 'Z')
-                    || (ch >= 'a' && ch <= 'z')
-                    || (ch >= '0' && ch <= '9')
-                    || ch == '-' || ch == '_' || ch == '.' || ch == '~') {
-                encoded.append((char) ch);
-            } else {
-                encoded.append(String.format(Locale.ROOT, "%%%02X", ch));
-            }
-        }
-        return encoded.toString();
-    }
-
-    private static int[] buildDecodeTable() {
-        int[] table = new int[128];
-        Arrays.fill(table, -1);
-        for (int i = 0; i < BASE32_ALPHABET.length(); i++) {
-            table[BASE32_ALPHABET.charAt(i)] = i;
-        }
-        return table;
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

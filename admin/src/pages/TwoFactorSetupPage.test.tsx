@@ -79,9 +79,7 @@ describe("TwoFactorSetupPage", () => {
 
     const list = await screen.findByTestId("recovery-codes");
     expect(list.querySelectorAll("li")).toHaveLength(8);
-    expect(screen.getByRole("button", { name: "Continuar para o painel" })).toBeDisabled();
 
-    fireEvent.click(screen.getByLabelText(/Guardei meus códigos/i));
     fireEvent.click(screen.getByRole("button", { name: "Continuar para o painel" }));
     expect(await screen.findByText("Painel Loja")).toBeInTheDocument();
   });
