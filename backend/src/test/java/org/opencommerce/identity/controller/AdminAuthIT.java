@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -18,7 +19,9 @@ import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.helper.TotpHelper;
 import org.opencommerce.identity.repository.AdminUserRepository;
+import org.opencommerce.shared.crypto.SecretCipher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -57,6 +60,12 @@ class AdminAuthIT {
     PasswordEncoder passwordEncoder;
 
     @Autowired
+    SecretCipher secretCipher;
+
+    @Autowired
+    Clock clock;
+
+    @Autowired
     JdbcClient jdbc;
 
     @BeforeEach
@@ -83,54 +92,69 @@ class AdminAuthIT {
     void sessionWithoutLoginOmitsUserAndIssuesCsrfCookie() {
         MvcTestResult result = mockMvc.get().uri("/api/admin/auth/session").exchange();
 
-        assertThat(result).hasStatusOk().bodyJson().doesNotHavePath("$.user");
+        assertThat(result).hasStatusOk().bodyJson().satisfies(json -> {
+            assertThat(json).extractingPath("$.status").isEqualTo("ANONYMOUS");
+            assertThat(json).doesNotHavePath("$.user");
+        });
         assertThat(result.getResponse().getCookie(CSRF_COOKIE)).isNotNull();
     }
 
     @Test
-    void loginWithValidCredentialsReturnsUserAndStartsSession() {
+    void loginWithoutTwoFactorStartsPendingEnrollmentSession() {
         MvcTestResult result = login(ADMIN_EMAIL, ADMIN_PASSWORD, null);
 
-        assertThat(result).hasStatusOk();
-        assertThat(result).bodyJson().extractingPath("$.email").isEqualTo(ADMIN_EMAIL);
-        assertThat(result).bodyJson().extractingPath("$.name").isEqualTo("Admin");
-        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("ADMIN");
-        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
-                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
-                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
+        assertThat(result).hasStatusOk().bodyJson().satisfies(json -> {
+            assertThat(json).extractingPath("$.status").isEqualTo("TWO_FACTOR_ENROLLMENT_REQUIRED");
+            assertThat(json).extractingPath("$.pendingEmail").isEqualTo(ADMIN_EMAIL);
+            assertThat(json).doesNotHavePath("$.user");
+        });
         assertThat(result).bodyText().doesNotContain("password");
 
         Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(ADMIN_EMAIL);
-        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
-                .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
-                        "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo("TWO_FACTOR_ENROLLMENT_REQUIRED");
+                    assertThat(json).extractingPath("$.pendingEmail").isEqualTo(ADMIN_EMAIL);
+                    assertThat(json).doesNotHavePath("$.user");
+                });
         assertThat(jdbc.sql("SELECT principal_name FROM spring_session").query(String.class).list())
                 .containsExactly(ADMIN_EMAIL);
     }
 
     @Test
-    void loginWithManagerReturnsOnlyGrantedModules() {
-        MvcTestResult result = login(MANAGER_EMAIL, ADMIN_PASSWORD, null);
+    void loginWithTwoFactorCompletesIntoFullSessionWithRoleModules() {
+        String secret = enableTwoFactor(ADMIN_EMAIL);
+        Cookie sessionCookie = verifyIntoFullSession(ADMIN_EMAIL, ADMIN_PASSWORD, secret);
 
-        assertThat(result).hasStatusOk();
-        assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("MANAGER");
-        assertThat(result).bodyJson().extractingPath("$.modules").asArray()
-                .containsExactly("CATALOG", "ORDERS");
-
-        Cookie sessionCookie = result.getResponse().getCookie(SESSION_COOKIE);
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user.modules").asArray()
-                .containsExactly("CATALOG", "ORDERS");
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo("AUTHENTICATED");
+                    assertThat(json).extractingPath("$.user.email").isEqualTo(ADMIN_EMAIL);
+                    assertThat(json).extractingPath("$.user.modules").asArray()
+                            .containsExactly("CATALOG", "ORDERS", "CUSTOMERS", "COUPONS", "CONTENT",
+                                    "EMAILS", "AUDIT", "INTEGRATIONS", "MERCADO_LIVRE");
+                });
+    }
+
+    @Test
+    void loginWithManagerReturnsOnlyGrantedModulesAfterTwoFactor() {
+        String secret = enableTwoFactor(MANAGER_EMAIL);
+        Cookie sessionCookie = verifyIntoFullSession(MANAGER_EMAIL, ADMIN_PASSWORD, secret);
+
+        assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo("AUTHENTICATED");
+                    assertThat(json).extractingPath("$.user.role").isEqualTo("MANAGER");
+                    assertThat(json).extractingPath("$.user.modules").asArray()
+                            .containsExactly("CATALOG", "ORDERS");
+                });
     }
 
     @Test
     void loginAcceptsEmailWithUppercaseAndSpaces() {
         MvcTestResult result = login("  ADMIN@Example.COM ", ADMIN_PASSWORD, null);
 
-        assertThat(result).hasStatusOk().bodyJson().extractingPath("$.email").isEqualTo(ADMIN_EMAIL);
+        assertThat(result).hasStatusOk().bodyJson().extractingPath("$.pendingEmail").isEqualTo(ADMIN_EMAIL);
     }
 
     @Test
@@ -183,9 +207,9 @@ class AdminAuthIT {
         assertThat(secondSession).isNotNull();
         assertThat(secondSession.getValue()).isNotEqualTo(firstSession.getValue());
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(firstSession))
-                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ANONYMOUS");
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(secondSession))
-                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(ADMIN_EMAIL);
+                .hasStatusOk().bodyJson().extractingPath("$.pendingEmail").isEqualTo(ADMIN_EMAIL);
     }
 
     @Test
@@ -199,7 +223,7 @@ class AdminAuthIT {
         assertThat(logout).hasStatus(204);
         assertThat(setCookieHeader(logout, SESSION_COOKIE)).contains("Max-Age=0");
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ANONYMOUS");
         assertThat(mockMvc.post().uri("/api/admin/auth/logout")
                 .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
                 .hasStatus(401);
@@ -207,14 +231,26 @@ class AdminAuthIT {
     }
 
     @Test
-    void loginAndLogoutAreRecordedInTheAuditLog() {
+    void loginAndLogoutAreRecordedInTheAuditLogOnlyAfterFullAuthentication() {
+        String secret = enableTwoFactor(ADMIN_EMAIL);
         Instant start = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Cookie sessionCookie = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+
+        Cookie pendingSession = login(ADMIN_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        assertThat(auditActionsSince(start)).isEmpty();
+
         String csrfToken = csrfToken();
+        String code = TotpHelper.generateCode(secret, TotpHelper.timeStep(clock.instant()));
+        MvcTestResult verified = mockMvc.post().uri("/api/admin/auth/2fa/verify")
+                .cookie(pendingSession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(code))
+                .exchange();
+        assertThat(verified).hasStatusOk();
         assertThat(auditActionsSince(start)).containsExactly("ADMIN_LOGIN");
 
+        Cookie fullSession = verified.getResponse().getCookie(SESSION_COOKIE);
         assertThat(mockMvc.post().uri("/api/admin/auth/logout")
-                .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                .cookie(fullSession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
                 .hasStatus(204);
 
         assertThat(auditActionsSince(start)).containsExactlyInAnyOrder("ADMIN_LOGIN", "ADMIN_LOGOUT");
@@ -233,7 +269,8 @@ class AdminAuthIT {
 
     @Test
     void logoutEndsTheSessionEvenWhenItCannotBeAudited() {
-        Cookie sessionCookie = login(MANAGER_EMAIL, ADMIN_PASSWORD, null).getResponse().getCookie(SESSION_COOKIE);
+        String secret = enableTwoFactor(MANAGER_EMAIL);
+        Cookie sessionCookie = verifyIntoFullSession(MANAGER_EMAIL, ADMIN_PASSWORD, secret);
         String csrfToken = csrfToken();
         String renamedEmail = "renamed-" + MANAGER_EMAIL;
         changeEmail(MANAGER_EMAIL, renamedEmail);
@@ -242,7 +279,7 @@ class AdminAuthIT {
                     .cookie(sessionCookie, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
                     .hasStatus(204);
             assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                    .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+                    .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ANONYMOUS");
         } finally {
             changeEmail(renamedEmail, MANAGER_EMAIL);
         }
@@ -265,7 +302,28 @@ class AdminAuthIT {
         jdbc.sql("DELETE FROM spring_session").update();
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().doesNotHavePath("$.user");
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ANONYMOUS");
+    }
+
+    private String enableTwoFactor(String email) {
+        String secret = TotpHelper.generateSecret();
+        AdminUser adminUser = adminUserRepository.findByEmail(email).orElseThrow();
+        adminUser.enableTwoFactor(secretCipher.encrypt(secret), "[]", TotpHelper.timeStep(clock.instant()) - 2);
+        adminUserRepository.saveAndFlush(adminUser);
+        return secret;
+    }
+
+    private Cookie verifyIntoFullSession(String email, String password, String secret) {
+        Cookie pendingSession = login(email, password, null).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        String code = TotpHelper.generateCode(secret, TotpHelper.timeStep(clock.instant()));
+        MvcTestResult verified = mockMvc.post().uri("/api/admin/auth/2fa/verify")
+                .cookie(pendingSession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(code))
+                .exchange();
+        assertThat(verified).hasStatusOk();
+        return verified.getResponse().getCookie(SESSION_COOKIE);
     }
 
     private void changeEmail(String from, String to) {

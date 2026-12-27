@@ -1,6 +1,8 @@
 package org.opencommerce.identity.config;
 
+import java.time.Clock;
 import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.TwoFactorAuthority;
 import org.opencommerce.identity.service.AdminUserDetailsService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
@@ -42,6 +44,11 @@ public class SecurityConfig {
                                 "/media/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/admin/auth/session").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/admin/auth/2fa/setup", "/api/admin/auth/2fa/enroll")
+                                .hasAuthority(TwoFactorAuthority.ENROLLMENT)
+                        .requestMatchers(HttpMethod.POST, "/api/admin/auth/2fa/verify")
+                                .hasAuthority(TwoFactorAuthority.VERIFICATION)
+                        .requestMatchers(HttpMethod.POST, "/api/admin/auth/logout").authenticated()
                         .requestMatchers("/api/admin/**").hasRole(AdminRole.OPERATOR.name())
                         .anyRequest().denyAll())
                 .csrf(csrf -> csrf
@@ -71,6 +78,11 @@ public class SecurityConfig {
     @Bean
     SecurityContextRepository securityContextRepository() {
         return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
     }
 
     @Bean

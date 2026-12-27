@@ -1,6 +1,6 @@
 import { createApiClient } from "@open-commerce/api-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthProvider";
 import { getApi } from "../lib/api";
@@ -12,7 +12,7 @@ function stubLogin(respond: () => Promise<Response>) {
   const loginCalls = vi.fn();
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
     const request = input as Request;
-    if (request.method === "GET") return Response.json({});
+    if (request.method === "GET") return Response.json({ status: "ANONYMOUS" });
     loginCalls();
     return respond();
   });
@@ -22,9 +22,13 @@ function stubLogin(respond: () => Promise<Response>) {
 
 async function submitCredentials() {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/login"]}>
       <AuthProvider>
-        <LoginPage storeName="Loja Teste" />
+        <Routes>
+          <Route path="/login" element={<LoginPage storeName="Loja Teste" />} />
+          <Route path="/2fa/setup" element={<p>Setup 2FA</p>} />
+          <Route path="/2fa/verify" element={<p>Verify 2FA</p>} />
+        </Routes>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -36,6 +40,26 @@ async function submitCredentials() {
 describe("LoginPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  it("navigatesToTwoFactorSetupWhenEnrollmentRequired", async () => {
+    stubLogin(async () =>
+      Response.json({ status: "TWO_FACTOR_ENROLLMENT_REQUIRED", pendingEmail: "ana@loja.com" }),
+    );
+
+    await submitCredentials();
+
+    expect(await screen.findByText("Setup 2FA")).toBeInTheDocument();
+  });
+
+  it("navigatesToTwoFactorVerifyWhenVerificationRequired", async () => {
+    stubLogin(async () =>
+      Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: "ana@loja.com" }),
+    );
+
+    await submitCredentials();
+
+    expect(await screen.findByText("Verify 2FA")).toBeInTheDocument();
   });
 
   it("showsGenericMessageOnInvalidCredentials", async () => {

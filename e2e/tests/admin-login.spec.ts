@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devAdmin } from "../fixtures/adminLogin";
+import { devAdmin, enrollTwoFactor, loadTwoFactorState, popRecoveryCode, submitPassword } from "../fixtures/adminLogin";
 import { collectApiResponses } from "../fixtures/apiResponses";
 import { adminUrl } from "../fixtures/urls";
 
@@ -23,6 +23,7 @@ test("anonymous visitor is sent to the login page", async ({ page, context }) =>
   const body = await (await sessionResponse).json();
 
   await expect(page).toHaveURL(/\/login$/);
+  expect(body.status).toBe("ANONYMOUS");
   expect(body).not.toHaveProperty("user");
   expect((await context.cookies()).map((cookie) => cookie.name)).toContain("XSRF-TOKEN");
   expect(apiResponses.serverErrors(), "API responses with status >= 500").toEqual([]);
@@ -43,27 +44,40 @@ test("wrong password shows a generic error", async ({ page }) => {
   expect(apiResponses.statusesOf("/api/admin/auth/login"), "statuses seen for /api/admin/auth/login").toEqual([401]);
   await expect(page).toHaveURL(/\/login$/);
   expect(apiResponses.serverErrors(), "API responses with status >= 500").toEqual([]);
-  // The browser logs the failed login request; nothing else is accepted.
   expect(consoleErrors.filter((text) => !text.includes("401")), "unexpected console errors").toEqual([]);
 });
 
-test("admin logs in, keeps the session on reload and logs out", async ({ page, context }) => {
+test("admin enrolls 2FA, keeps session, logs out, and verifies with single-use recovery code", async ({ page, context }) => {
   const apiResponses = collectApiResponses(page);
   const consoleErrors = collectConsoleErrors(page);
 
-  await page.goto(`${adminUrl}/login`);
-  await page.getByLabel("E-mail").fill(devAdmin.email);
-  await page.getByLabel("Senha").fill(devAdmin.password);
-  const loginResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/admin/auth/login");
-  await page.getByRole("button", { name: "Entrar" }).click();
-  const login = await loginResponse;
+  await submitPassword(page);
+  await expect(page).toHaveURL(/\/2fa\/(setup|verify)$/);
 
-  expect(login.status()).toBe(200);
-  expect(await login.request().headerValue("x-xsrf-token"), "x-xsrf-token header on login").toBeTruthy();
   const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === "OC_ADMIN_SESSION");
   expect(sessionCookie, "OC_ADMIN_SESSION cookie").toBeDefined();
   expect(sessionCookie?.path).toBe("/api/admin");
   expect(sessionCookie?.httpOnly).toBe(true);
+
+  if (page.url().endsWith("/2fa/setup")) {
+    // Cannot bypass mandatory 2FA enrollment by navigating directly to /store.
+    await page.goto(`${adminUrl}/store`);
+    await expect(page).toHaveURL(/\/2fa\/setup$/);
+
+    await page.getByLabel("Código de 6 dígitos").fill("000000");
+    await page.getByRole("button", { name: "Ativar 2FA" }).click();
+    await expect(page.getByRole("alert")).toContainText(/inválido/i);
+
+    await enrollTwoFactor(page);
+  } else {
+    const recoveryCode = popRecoveryCode();
+    await page.getByRole("button", { name: /Usar código de recuperação/i }).click();
+    await page.getByLabel("Código de recuperação").fill(recoveryCode);
+    await page.getByRole("button", { name: "Verificar" }).click();
+    await expect(page).toHaveURL(/\/store$/);
+    await expect(page.getByText(devAdmin.name)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+  }
 
   await expect(page.locator("h1")).toHaveText(storeName);
   await expect(page.getByText(devAdmin.name)).toBeVisible();
@@ -81,13 +95,35 @@ test("admin logs in, keeps the session on reload and logs out", async ({ page, c
   await page.reload();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
   await expect(page).toHaveURL(/\/store$/);
-  await expect(page.locator("h1")).toHaveText(storeName);
 
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login$/);
+
+  // Second login must require 2FA verification, and a consumed recovery code cannot be reused.
+  await submitPassword(page);
+  await expect(page).toHaveURL(/\/2fa\/verify$/);
   await page.goto(`${adminUrl}/store`);
+  await expect(page).toHaveURL(/\/2fa\/verify$/);
+
+  const state = loadTwoFactorState();
+  expect(state).toBeDefined();
+  const usedRecoveryCode = popRecoveryCode();
+  await page.getByRole("button", { name: /Usar código de recuperação/i }).click();
+  await page.getByLabel("Código de recuperação").fill(usedRecoveryCode);
+  await page.getByRole("button", { name: "Verificar" }).click();
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(page.getByText(devAdmin.name)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await submitPassword(page);
+  await expect(page).toHaveURL(/\/2fa\/verify$/);
+  await page.getByRole("button", { name: /Usar código de recuperação/i }).click();
+  await page.getByLabel("Código de recuperação").fill(usedRecoveryCode);
+  await page.getByRole("button", { name: "Verificar" }).click();
+  await expect(page.getByRole("alert")).toContainText(/inválido/i);
 
   expect(apiResponses.serverErrors(), "API responses with status >= 500").toEqual([]);
-  expect(consoleErrors, "console errors").toEqual([]);
+  expect(consoleErrors.filter((text) => !text.includes("422")), "unexpected console errors").toEqual([]);
 });

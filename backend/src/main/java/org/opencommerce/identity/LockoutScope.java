@@ -5,7 +5,8 @@ import java.time.Duration;
 /** What failed logins are counted against, with the failures that trigger a lock and how long they are remembered. */
 public enum LockoutScope {
     ADMIN_EMAIL(5, Duration.ofHours(24)),
-    ADMIN_IP(20, Duration.ofHours(1));
+    ADMIN_IP(20, Duration.ofHours(1)),
+    ADMIN_2FA(5, Duration.ofHours(24));
 
     private final int maxFailures;
     private final Duration window;

@@ -14,6 +14,7 @@ import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.CanManageUsers;
 import org.opencommerce.identity.RequireModule;
 import org.opencommerce.identity.RequireRole;
+import org.opencommerce.identity.TwoFactorAuthority;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.identity.service.AdminUserDetailsService;
@@ -233,6 +234,40 @@ class SecurityRulesIT {
     void adminWriteWithCsrfSucceeds() {
         assertThat(mockMvc.post().uri("/api/admin/test/any").with(user("a@example.com").roles("ADMIN")).with(csrf()))
                 .hasStatusOk();
+    }
+
+    @Test
+    void preTwoFactorAuthoritiesCannotAccessAdminEndpoints() {
+        var enrollment = user("pending@example.com")
+                .authorities(new SimpleGrantedAuthority(TwoFactorAuthority.ENROLLMENT));
+        var verification = user("pending@example.com")
+                .authorities(new SimpleGrantedAuthority(TwoFactorAuthority.VERIFICATION));
+
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(enrollment))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+        assertThat(mockMvc.get().uri("/api/admin/test/any").with(verification))
+                .hasStatus(403)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "forbidden");
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/verify").with(enrollment).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+                .hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/setup").with(verification).with(csrf()))
+                .hasStatus(403);
+
+        var fullAdmin = user("a@example.com").roles("ADMIN");
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/setup").with(fullAdmin).with(csrf()))
+                .hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/enroll").with(fullAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+                .hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/verify").with(fullAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+                .hasStatus(403);
     }
 
     @Test

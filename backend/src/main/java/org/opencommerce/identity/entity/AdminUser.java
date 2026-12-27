@@ -9,6 +9,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -46,6 +48,16 @@ public class AdminUser extends BaseEntity {
 
     @Column(name = "active", nullable = false)
     private boolean active;
+
+    @Column(name = "totp_secret_enc", length = 512)
+    private String totpSecretEnc;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "recovery_codes")
+    private String recoveryCodesJson;
+
+    @Column(name = "totp_last_used_step")
+    private Long totpLastUsedStep;
 
     protected AdminUser() {
     }
@@ -110,5 +122,35 @@ public class AdminUser extends BaseEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public boolean isTwoFactorEnabled() {
+        return totpSecretEnc != null && !totpSecretEnc.isBlank();
+    }
+
+    public String getTotpSecretEnc() {
+        return totpSecretEnc;
+    }
+
+    public String getRecoveryCodesJson() {
+        return recoveryCodesJson;
+    }
+
+    public Long getTotpLastUsedStep() {
+        return totpLastUsedStep;
+    }
+
+    public void enableTwoFactor(String totpSecretEnc, String recoveryCodesJson, long initialUsedStep) {
+        this.totpSecretEnc = totpSecretEnc;
+        this.recoveryCodesJson = recoveryCodesJson;
+        this.totpLastUsedStep = initialUsedStep;
+    }
+
+    public void recordTotpStep(long step) {
+        this.totpLastUsedStep = step;
+    }
+
+    public void updateRecoveryCodesJson(String recoveryCodesJson) {
+        this.recoveryCodesJson = recoveryCodesJson;
     }
 }

@@ -93,6 +93,80 @@
         "tags" : [ "audit-log-controller" ]
       }
     },
+    "/api/admin/auth/2fa/enroll" : {
+      "post" : {
+        "operationId" : "enrollTwoFactor",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TwoFactorCodeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TwoFactorEnrollResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-auth-controller" ]
+      }
+    },
+    "/api/admin/auth/2fa/setup" : {
+      "post" : {
+        "operationId" : "setupTwoFactor",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TwoFactorSetupResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-auth-controller" ]
+      }
+    },
+    "/api/admin/auth/2fa/verify" : {
+      "post" : {
+        "operationId" : "verifyTwoFactor",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TwoFactorCodeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-auth-controller" ]
+      }
+    },
     "/api/admin/auth/login" : {
       "post" : {
         "operationId" : "login",
@@ -111,7 +185,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/AdminUserResponse"
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
                 }
               }
             },
@@ -423,10 +497,18 @@
       "AdminSessionResponse" : {
         "type" : "object",
         "properties" : {
+          "pendingEmail" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ANONYMOUS", "TWO_FACTOR_ENROLLMENT_REQUIRED", "TWO_FACTOR_VERIFICATION_REQUIRED", "AUTHENTICATED" ]
+          },
           "user" : {
             "$ref" : "#/components/schemas/AdminUserResponse"
           }
-        }
+        },
+        "required" : [ "status" ]
       },
       "AdminUserResponse" : {
         "type" : "object",
@@ -583,6 +665,50 @@
             "type" : "string"
           }
         }
+      },
+      "TwoFactorCodeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "code" ]
+      },
+      "TwoFactorEnrollResponse" : {
+        "type" : "object",
+        "properties" : {
+          "recoveryCodes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/AdminUserResponse"
+          }
+        },
+        "required" : [ "recoveryCodes", "user" ]
+      },
+      "TwoFactorSetupResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accountEmail" : {
+            "type" : "string"
+          },
+          "issuer" : {
+            "type" : "string"
+          },
+          "otpauthUri" : {
+            "type" : "string"
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountEmail", "issuer", "otpauthUri", "secret" ]
       },
       "UpdateRedirectRequest" : {
         "type" : "object",

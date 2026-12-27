@@ -25,6 +25,8 @@ public class AuditLogService implements AdminAuditLog {
     public static final String ADMIN_USER_ENTITY = "AdminUser";
     public static final String ADMIN_LOGIN = "ADMIN_LOGIN";
     public static final String ADMIN_LOGOUT = "ADMIN_LOGOUT";
+    public static final String ADMIN_2FA_ENROLLED = "ADMIN_2FA_ENROLLED";
+    public static final String ADMIN_2FA_RECOVERY_CODE_USED = "ADMIN_2FA_RECOVERY_CODE_USED";
 
     private final AuditLogEntryRepository auditLogEntryRepository;
     private final AuditLogQueries auditLogQueries;
@@ -48,9 +50,14 @@ public class AuditLogService implements AdminAuditLog {
 
     @Transactional
     public void recordAuthentication(String email, String action) {
+        recordAuthenticationEvent(email, action, null);
+    }
+
+    @Transactional
+    public void recordAuthenticationEvent(String email, String action, Map<String, ?> after) {
         AdminUser adminUser = adminUserRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("Authenticated admin not found"));
-        save(adminUser, action, ADMIN_USER_ENTITY, adminUser.getId(), null, null);
+        save(adminUser, action, ADMIN_USER_ENTITY, adminUser.getId(), null, after);
     }
 
     @Transactional(readOnly = true)

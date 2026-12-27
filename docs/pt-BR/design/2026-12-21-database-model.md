@@ -736,13 +736,14 @@ stateDiagram-v2
 | `email` | `varchar` | `UK` | E-mail usado para entrar no painel admin. |
 | `password_hash` | `varchar` | — | Hash da senha gerado com Argon2id (nunca texto puro). |
 | `role` | `varchar` | — | Nível de permissão RBAC no painel admin. |
-| `totp_secret_enc` | `varchar` | — | Segredo do app autenticador (2FA) cifrado com SecretCipher. |
+| `totp_secret_enc` | `varchar(512)` | — | Segredo do app autenticador (2FA) cifrado com SecretCipher. |
 | `recovery_codes` | `jsonb` | — | Lista JSON com os ~8 códigos de emergência do 2FA ({hash, used_at}); evita tabela extra. |
+| `totp_last_used_step` | `bigint` | — | Último intervalo TOTP de 30 s aceito; impede replay do mesmo código na janela de tolerância. |
 | `active` | `boolean` | — | Desativa um ex-funcionário sem apagar o histórico de auditoria dele (soft delete). |
 
-- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL`
-- **Regras na aplicação:** Último `ADMIN` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout`.
-- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 entram na migração dele; o papel `OWNER` foi migrado para `ADMIN`, o papel `MANAGER` e a tabela `admin_user_module` entraram no F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
+- **Restrições no banco:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(totp_last_used_step IS NULL OR totp_last_used_step >= 0)` · `CHECK(recovery_codes IS NULL OR jsonb_typeof(recovery_codes) = 'array')`
+- **Regras na aplicação:** Último `ADMIN` ativo não pode ser desativado nem rebaixado; `totp_secret_enc` cifrado via `SecretCipher`; o bloqueio progressivo fica em `login_lockout` (`ADMIN_EMAIL`, `ADMIN_IP` e `ADMIN_2FA`).
+- **Nota de implementação:** implementada no F1-1 (migração `V5__admin_user.sql`) com as colunas da base, `name`, `email`, `password_hash`, `role` e `active`; as colunas do F1-3 e o escopo `ADMIN_2FA` em `login_lockout` entraram em `V12__admin_user_2fa.sql`; o papel `OWNER` foi migrado para `ADMIN`, o papel `MANAGER` e a tabela `admin_user_module` entraram no F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` é `varchar(100)`, guardado normalizado (minúsculas, sem espaços nas pontas), com `CHECK` no banco.
 - **Enums:** `role`:
   - `ADMIN` — nível 3: acesso total (todos os módulos implícitos), gerencia qualquer papel mantendo o último ativo
   - `MANAGER` — nível 2: módulos atribuídos em `admin_user_module`, gerencia `OPERATOR` dentro dos próprios módulos

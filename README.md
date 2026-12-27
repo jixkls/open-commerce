@@ -68,7 +68,7 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 - `./mvnw verify` needs Docker running, because the tests use Testcontainers.
 - Every setting has a default, so no `.env` is needed. To change ports, see [`.env.example`](.env.example).
 - The `dev` profile holds the local defaults. Without it, the backend requires the `POSTGRES_*` variables and fails at startup if they are missing.
-- Development admin login: `admin@example.com` / `dev-admin-password`, created only in the `dev` profile. In production, set `OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL`, `OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME`, and `OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD` (password of at least 12 characters); the initial admin is created only if none exists yet.
+- Development admin login: `admin@example.com` / `dev-admin-password`, created only in the `dev` profile. The first sign-in prompts configuring an authenticator app (mandatory 2FA). In production, set `OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL`, `OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME`, and `OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD` (password of at least 12 characters); the initial admin is created only if none exists yet.
 
 ### Everything as containers
 
