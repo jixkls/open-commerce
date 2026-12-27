@@ -122,7 +122,7 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
           </div>
           <ul
             data-testid="recovery-codes"
-            className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 font-mono text-sm tabular-nums text-[var(--ink-primary)]"
+            className="grid gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 font-mono text-sm tabular-nums text-[var(--ink-primary)]"
           >
             {enrolled.recoveryCodes.map((recoveryCode) => (
               <li key={recoveryCode} className="text-center tracking-wider">
