@@ -30,7 +30,8 @@ function stubApiByPath(
 ) {
   const responders: Responders = {
     "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
-    "GET /api/admin/auth/session": () => Response.json({ user: { ...ADMIN, role, modules } }),
+    "GET /api/admin/auth/session": () =>
+      Response.json({ status: "AUTHENTICATED", user: { ...ADMIN, role, modules } }),
     ...overrides,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
@@ -46,7 +47,9 @@ function stubApi(storeMeta: Response) {
   return stubApiByPath({ "GET /api/store/meta": () => storeMeta.clone() });
 }
 
-const SIGNED_OUT: Responders = { "GET /api/admin/auth/session": () => Response.json({}) };
+const SIGNED_OUT: Responders = {
+  "GET /api/admin/auth/session": () => Response.json({ status: "ANONYMOUS" }),
+};
 
 function renderAt(path: string) {
   return render(
@@ -105,7 +108,9 @@ describe("App", () => {
   it("loginReturnsToRequestedRoute", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(ADMIN),
+      "POST /api/admin/auth/login": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/verify": () => Response.json(ADMIN),
     });
 
     renderAt("/store/products");
@@ -114,13 +119,49 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
+    fireEvent.change(await screen.findByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar" }));
+
     expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
+  });
+
+  it("pendingTwoFactorEnrollmentRedirectsStoreBackToSetup", async () => {
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        Response.json({ status: "TWO_FACTOR_ENROLLMENT_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/setup": () =>
+        Response.json({
+          secret: "JBSWY3DPEHPK3PXP",
+          otpauthUri: "otpauth://totp/Loja:ana%40loja.com?secret=JBSWY3DPEHPK3PXP&issuer=Loja&algorithm=SHA1&digits=6&period=30",
+          issuer: "Loja",
+          accountEmail: ADMIN.email,
+        }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Ativar verificação em duas etapas (2FA)")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Navegação do mundo Loja" })).not.toBeInTheDocument();
+  });
+
+  it("pendingTwoFactorVerificationRedirectsStoreBackToVerify", async () => {
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Verificação em duas etapas")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Navegação do mundo Loja" })).not.toBeInTheDocument();
   });
 
   it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
     stubApiByPath({
       ...SIGNED_OUT,
-      "POST /api/admin/auth/login": () => Response.json(ADMIN),
+      "POST /api/admin/auth/login": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/verify": () => Response.json(ADMIN),
     });
 
     render(
@@ -132,6 +173,9 @@ describe("App", () => {
     fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
     fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    fireEvent.change(await screen.findByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar" }));
 
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
   });
@@ -186,7 +230,9 @@ describe("App", () => {
     let sessionCalls = 0;
     stubApiByPath({
       "GET /api/admin/auth/session": () =>
-        ++sessionCalls === 1 ? new Response(null, { status: 500 }) : Response.json({ user: ADMIN }),
+        ++sessionCalls === 1
+          ? new Response(null, { status: 500 })
+          : Response.json({ status: "AUTHENTICATED", user: ADMIN }),
     });
 
     renderAt("/store");

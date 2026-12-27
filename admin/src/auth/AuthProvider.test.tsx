@@ -30,16 +30,35 @@ describe("AuthProvider", () => {
     vi.resetAllMocks();
   });
 
-  it("isAuthenticatedWhenSessionHasUser", async () => {
+  it("isAuthenticatedWhenSessionHasAuthenticatedStatusAndUser", async () => {
     stubSession(() =>
-      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] } }),
+      Response.json({
+        status: "AUTHENTICATED",
+        user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] },
+      }),
     );
     renderProbe();
     expect(await screen.findByText("authenticated")).toBeInTheDocument();
   });
 
-  it("isAnonymousWhenSessionBodyOmitsUser", async () => {
-    stubSession(() => Response.json({}));
+  it("isTwoFactorEnrollmentWhenSessionRequiresEnrollment", async () => {
+    stubSession(() =>
+      Response.json({ status: "TWO_FACTOR_ENROLLMENT_REQUIRED", pendingEmail: "a@b.c" }),
+    );
+    renderProbe();
+    expect(await screen.findByText("two_factor_enrollment")).toBeInTheDocument();
+  });
+
+  it("isTwoFactorVerificationWhenSessionRequiresVerification", async () => {
+    stubSession(() =>
+      Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: "a@b.c" }),
+    );
+    renderProbe();
+    expect(await screen.findByText("two_factor_verification")).toBeInTheDocument();
+  });
+
+  it("isAnonymousWhenSessionStatusIsAnonymous", async () => {
+    stubSession(() => Response.json({ status: "ANONYMOUS" }));
     renderProbe();
     expect(await screen.findByText("anonymous")).toBeInTheDocument();
   });
@@ -58,7 +77,10 @@ describe("AuthProvider", () => {
 
   it("becomesAnonymousOnSessionExpiredEvent", async () => {
     stubSession(() =>
-      Response.json({ user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] } }),
+      Response.json({
+        status: "AUTHENTICATED",
+        user: { id: "1", name: "Ana", email: "a@b.c", role: "ADMIN", modules: [...ALL_ADMIN_MODULES] },
+      }),
     );
     renderProbe();
     await screen.findByText("authenticated");

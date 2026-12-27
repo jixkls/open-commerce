@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
   retries: 0,
+  workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

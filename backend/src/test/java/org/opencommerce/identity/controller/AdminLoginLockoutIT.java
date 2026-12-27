@@ -152,7 +152,7 @@ class AdminLoginLockoutIT {
         assertThat(login(OWNER_EMAIL, OWNER_PASSWORD)).hasStatus(429);
 
         assertThat(mockMvc.get().uri("/api/admin/auth/session").cookie(sessionCookie))
-                .hasStatusOk().bodyJson().extractingPath("$.user.email").isEqualTo(OWNER_EMAIL);
+                .hasStatusOk().bodyJson().extractingPath("$.pendingEmail").isEqualTo(OWNER_EMAIL);
     }
 
     private void failTimes(String email, int times) {
