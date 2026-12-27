@@ -24,11 +24,14 @@ import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.TooManyAttemptsException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,13 +49,16 @@ public class AdminTwoFactorService {
     private final StoreProperties storeProperties;
     private final LoginAttemptTracker loginAttemptTracker;
     private final AuditLogService auditLogService;
+    private final PasswordEncoder passwordEncoder;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     public AdminTwoFactorService(AdminUserRepository adminUserRepository,
             AdminUserDetailsService adminUserDetailsService, AdminUserMapper adminUserMapper,
             SecretCipher secretCipher, StoreProperties storeProperties, LoginAttemptTracker loginAttemptTracker,
-            AuditLogService auditLogService, JsonMapper jsonMapper, Clock clock) {
+            AuditLogService auditLogService, PasswordEncoder passwordEncoder, JsonMapper jsonMapper, Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.adminUserRepository = adminUserRepository;
         this.adminUserDetailsService = adminUserDetailsService;
         this.adminUserMapper = adminUserMapper;
@@ -60,8 +66,10 @@ public class AdminTwoFactorService {
         this.storeProperties = storeProperties;
         this.loginAttemptTracker = loginAttemptTracker;
         this.auditLogService = auditLogService;
+        this.passwordEncoder = passwordEncoder;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     public record PendingSetup(String encryptedSecret, TwoFactorSetupResponse response) {
@@ -73,26 +81,45 @@ public class AdminTwoFactorService {
     public record VerificationResult(Authentication authentication, AdminUserResponse response) {
     }
 
-    public PendingSetup startSetup(String email) {
+    public String generateEncryptedSecret() {
+        return secretCipher.encrypt(TotpHelper.generateSecret());
+    }
+
+    public PendingSetup startSetup(String email, String existingPendingSecretEnc) {
         AdminUser adminUser = findActiveAdmin(email);
         if (adminUser.isTwoFactorEnabled()) {
             throw new BusinessException("two-factor-already-enabled",
                     "Two-factor authentication is already enabled");
         }
-        String secret = TotpHelper.generateSecret();
-        String encryptedSecret = secretCipher.encrypt(secret);
+        String encryptedSecret;
+        String secret;
+        if (existingPendingSecretEnc != null && !existingPendingSecretEnc.isBlank()) {
+            encryptedSecret = existingPendingSecretEnc;
+            secret = secretCipher.decrypt(existingPendingSecretEnc);
+        } else {
+            secret = TotpHelper.generateSecret();
+            encryptedSecret = secretCipher.encrypt(secret);
+        }
         String issuer = storeProperties.name();
         String otpauthUri = TotpHelper.buildOtpAuthUri(issuer, adminUser.getEmail(), secret);
         return new PendingSetup(encryptedSecret,
                 new TwoFactorSetupResponse(secret, otpauthUri, issuer, adminUser.getEmail()));
     }
 
-    @Transactional
     public EnrollmentResult enroll(String email, String pendingSecretEnc, String submittedCode) {
         if (pendingSecretEnc == null || pendingSecretEnc.isBlank()) {
             throw new BusinessException("two-factor-setup-required",
                     "Two-factor setup must be started before enrolling");
         }
+        try {
+            return transactionTemplate.execute(status -> performEnroll(email, pendingSecretEnc, submittedCode));
+        } catch (ObjectOptimisticLockingFailureException conflict) {
+            throw new BusinessException("two-factor-already-enabled",
+                    "Two-factor authentication is already enabled");
+        }
+    }
+
+    private EnrollmentResult performEnroll(String email, String pendingSecretEnc, String submittedCode) {
         AdminUser adminUser = findActiveAdmin(email);
         if (adminUser.isTwoFactorEnabled()) {
             throw new BusinessException("two-factor-already-enabled",
@@ -104,7 +131,7 @@ public class AdminTwoFactorService {
             throw new BusinessException("invalid-two-factor-code", "Invalid verification code");
         }
 
-        GeneratedCodes generated = RecoveryCodeHelper.generateBatch();
+        GeneratedCodes generated = RecoveryCodeHelper.generateBatch(passwordEncoder);
         String recoveryCodesJson = jsonMapper.writeValueAsString(generated.storedCodes());
         adminUser.enableTwoFactor(pendingSecretEnc, recoveryCodesJson, matchedStep.getAsLong());
         adminUserRepository.saveAndFlush(adminUser);
@@ -118,10 +145,10 @@ public class AdminTwoFactorService {
                 new TwoFactorEnrollResponse(adminUserMapper.toResponse(adminUser), generated.plaintextCodes()));
     }
 
-    @Transactional
     public VerificationResult verify(String email, String submittedCode, String clientIp) {
         String normalizedEmail = AdminUser.normalizeEmail(email);
         String clientIpKey = ClientIpKey.of(clientIp);
+
         loginAttemptTracker.registerAttempt(LockoutScope.ADMIN_IP, clientIpKey);
         try {
             loginAttemptTracker.registerAttempt(LockoutScope.ADMIN_2FA, normalizedEmail);
@@ -130,6 +157,20 @@ public class AdminTwoFactorService {
             throw twoFactorLocked;
         }
 
+        VerificationResult verificationResult;
+        try {
+            verificationResult = transactionTemplate.execute(
+                    status -> checkCode(normalizedEmail, submittedCode));
+        } catch (ObjectOptimisticLockingFailureException conflict) {
+            throw new BusinessException("invalid-two-factor-code", "Invalid verification code");
+        }
+
+        loginAttemptTracker.clear(LockoutScope.ADMIN_2FA, normalizedEmail);
+        loginAttemptTracker.undoAttempt(LockoutScope.ADMIN_IP, clientIpKey);
+        return verificationResult;
+    }
+
+    private VerificationResult checkCode(String normalizedEmail, String submittedCode) {
         AdminUser adminUser = findActiveAdmin(normalizedEmail);
         if (!adminUser.isTwoFactorEnabled()) {
             throw new BusinessException("two-factor-enrollment-required",
@@ -137,15 +178,18 @@ public class AdminTwoFactorService {
         }
 
         Instant now = clock.instant();
-        String secret = secretCipher.decrypt(adminUser.getTotpSecretEnc());
-        OptionalLong matchedStep = TotpHelper.verifyCode(secret, submittedCode, now,
-                adminUser.getTotpLastUsedStep());
-        if (matchedStep.isPresent()) {
+        if (TotpHelper.isTotpCodeFormat(submittedCode)) {
+            String secret = secretCipher.decrypt(adminUser.getTotpSecretEnc());
+            OptionalLong matchedStep = TotpHelper.verifyCode(secret, submittedCode, now,
+                    adminUser.getTotpLastUsedStep());
+            if (matchedStep.isEmpty()) {
+                throw new BusinessException("invalid-two-factor-code", "Invalid verification code");
+            }
             adminUser.recordTotpStep(matchedStep.getAsLong());
             adminUserRepository.saveAndFlush(adminUser);
         } else {
             List<StoredRecoveryCode> storedCodes = parseRecoveryCodes(adminUser.getRecoveryCodesJson());
-            ConsumeResult consumed = RecoveryCodeHelper.consumeCode(storedCodes, submittedCode, now)
+            ConsumeResult consumed = RecoveryCodeHelper.consumeCode(storedCodes, submittedCode, now, passwordEncoder)
                     .orElseThrow(() -> new BusinessException("invalid-two-factor-code",
                             "Invalid verification code"));
             adminUser.updateRecoveryCodesJson(jsonMapper.writeValueAsString(consumed.updatedCodes()));
@@ -155,10 +199,7 @@ public class AdminTwoFactorService {
                     Map.of("remainingRecoveryCodes", consumed.remainingCount()));
         }
 
-        loginAttemptTracker.clear(LockoutScope.ADMIN_2FA, normalizedEmail);
-        loginAttemptTracker.undoAttempt(LockoutScope.ADMIN_IP, clientIpKey);
         auditLogService.recordAuthentication(adminUser.getEmail(), AuditLogService.ADMIN_LOGIN);
-
         Authentication fullAuth = buildFullAuthentication(adminUser.getEmail());
         return new VerificationResult(fullAuth, adminUserMapper.toResponse(adminUser));
     }
@@ -175,8 +216,10 @@ public class AdminTwoFactorService {
 
     private Authentication buildFullAuthentication(String email) {
         UserDetails userDetails = adminUserDetailsService.loadUserByUsername(email);
-        return UsernamePasswordAuthenticationToken.authenticated(
+        UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
                 userDetails, null, userDetails.getAuthorities());
+        authentication.eraseCredentials();
+        return authentication;
     }
 
     private List<StoredRecoveryCode> parseRecoveryCodes(String json) {

@@ -97,10 +97,6 @@ public class AdminAuthService {
         }
     }
 
-    public AdminUserResponse toResponse(Authentication authentication) {
-        return adminUserMapper.toResponse(adminUserRepository.findByEmail(authentication.getName()).orElseThrow());
-    }
-
     public AdminSessionResponse sessionResponse(Authentication authentication) {
         if (authentication == null || authentication instanceof AnonymousAuthenticationToken
                 || !authentication.isAuthenticated()) {
@@ -115,7 +111,6 @@ public class AdminAuthService {
                     authentication.getName());
         }
         return currentUser(authentication)
-                .filter(user -> user != null)
                 .map(user -> new AdminSessionResponse(AdminAuthStatus.AUTHENTICATED, user, null))
                 .orElseGet(() -> new AdminSessionResponse(AdminAuthStatus.ANONYMOUS, null, null));
     }

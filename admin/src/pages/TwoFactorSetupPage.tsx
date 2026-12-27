@@ -28,11 +28,12 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [copied, setCopied] = useState<"key" | "codes" | null>(null);
   const [enrolled, setEnrolled] = useState<{ user: AdminUser; recoveryCodes: string[] }>();
+  const [confirmedSaved, setConfirmedSaved] = useState(false);
 
-  function retrySetup() {
+  function retrySetup(preserveError = false) {
     setLoading(true);
     setLoadError(false);
-    setErrorMessage(undefined);
+    if (!preserveError) setErrorMessage(undefined);
     setSetupAttempt((current) => current + 1);
   }
 
@@ -77,8 +78,9 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
     } else if (result.status === "invalid") {
       setErrorMessage("Código inválido ou expirado. Tente novamente.");
     } else if (result.status === "setup_required") {
+      setCode("");
       setErrorMessage("A configuração expirou. Gere um novo código QR.");
-      retrySetup();
+      retrySetup(true);
     } else {
       setErrorMessage("Não foi possível ativar o 2FA. Tente novamente.");
     }
@@ -135,7 +137,16 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
           >
             {copied === "codes" ? "Códigos copiados" : "Copiar códigos"}
           </button>
-          <button type="button" onClick={handleContinue} className={PRIMARY_BTN}>
+          <label className="flex items-start gap-2 text-[13px] text-[var(--ink-primary)]">
+            <input
+              type="checkbox"
+              checked={confirmedSaved}
+              onChange={(event) => setConfirmedSaved(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[var(--accent-store)]"
+            />
+            <span>Guardei meus códigos de recuperação em local seguro</span>
+          </label>
+          <button type="button" disabled={!confirmedSaved} onClick={handleContinue} className={PRIMARY_BTN}>
             Continuar para o painel
           </button>
         </div>
@@ -161,10 +172,16 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
             <p role="alert" className="text-sm font-medium text-red-700">
               Não foi possível iniciar a configuração do 2FA.
             </p>
-            <button type="button" onClick={retrySetup} className={SECONDARY_BTN}>
+            <button type="button" onClick={() => retrySetup()} className={SECONDARY_BTN}>
               Tentar novamente
             </button>
           </div>
+        )}
+
+        {errorMessage && (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {errorMessage}
+          </p>
         )}
 
         {!loading && !loadError && setup && (
@@ -202,11 +219,6 @@ export function TwoFactorSetupPage({ storeName }: { storeName: string }) {
                 className={INPUT_CLASS}
               />
             </label>
-            {errorMessage && (
-              <p role="alert" className="text-sm font-medium text-red-700">
-                {errorMessage}
-              </p>
-            )}
             <button type="submit" disabled={submitting} className={PRIMARY_BTN}>
               {submitting ? "Ativando…" : "Ativar 2FA"}
             </button>

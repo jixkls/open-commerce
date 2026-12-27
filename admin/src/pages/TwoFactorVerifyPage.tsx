@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
+import { lockedMessage } from "../lib/lockedMessage";
 import { safeReturnPath } from "../lib/safeReturnPath";
 
 const INPUT_CLASS =
@@ -12,12 +13,6 @@ const PRIMARY_BUTTON_CLASS =
 
 const SECONDARY_BUTTON_CLASS =
   "inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3.5 py-2 text-[13px] font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]";
-
-function lockedMessage(retryAfterSeconds: number | undefined): string {
-  if (retryAfterSeconds === undefined) return "Muitas tentativas. Tente novamente mais tarde.";
-  const minutes = Math.ceil(retryAfterSeconds / 60);
-  return `Muitas tentativas. Tente novamente em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
-}
 
 export function TwoFactorVerifyPage({ storeName }: { storeName: string }) {
   const { state, verifyTwoFactor, logout } = useAuth();
@@ -85,7 +80,7 @@ export function TwoFactorVerifyPage({ storeName }: { storeName: string }) {
             inputMode={useRecovery ? "text" : "numeric"}
             autoComplete={useRecovery ? "off" : "one-time-code"}
             required
-            placeholder={useRecovery ? "XXXXX-XXXXX" : "000000"}
+            placeholder={useRecovery ? "XXXX-XXXX-XXXX-XXXX" : "000000"}
             value={code}
             onChange={(event) => setCode(event.target.value)}
             className={INPUT_CLASS}

@@ -52,6 +52,10 @@ public final class TotpHelper {
         return String.format(Locale.ROOT, "%06d", otp);
     }
 
+    public static boolean isTotpCodeFormat(String raw) {
+        return normalizeCode(raw) != null;
+    }
+
     /**
      * Verifies a submitted 6-digit TOTP code against the current step ±1, rejecting replay steps
      * {@code <= lastUsedStep}. Returns the matched time step when valid.

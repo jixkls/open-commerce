@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import org.opencommerce.identity.AdminAuthStatus;
 import org.opencommerce.identity.dto.AdminLoginRequest;
 import org.opencommerce.identity.dto.AdminSessionResponse;
 import org.opencommerce.identity.dto.AdminUserResponse;
@@ -77,6 +78,10 @@ public class AdminAuthController {
             existingSession.removeAttribute(PENDING_TOTP_SECRET_ATTR);
             httpRequest.changeSessionId();
         }
+        if (result.response().status() == AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED) {
+            httpRequest.getSession(true).setAttribute(
+                    PENDING_TOTP_SECRET_ATTR, adminTwoFactorService.generateEncryptedSecret());
+        }
         saveSecurityContext(result.authentication(), httpRequest, httpResponse);
         return result.response();
     }
@@ -84,8 +89,12 @@ public class AdminAuthController {
     @PostMapping(path = "/2fa/setup", produces = MediaType.APPLICATION_JSON_VALUE)
     TwoFactorSetupResponse setupTwoFactor(@Parameter(hidden = true) Authentication authentication,
             @Parameter(hidden = true) HttpServletRequest httpRequest) {
-        PendingSetup setup = adminTwoFactorService.startSetup(authentication.getName());
-        httpRequest.getSession(true).setAttribute(PENDING_TOTP_SECRET_ATTR, setup.encryptedSecret());
+        HttpSession session = httpRequest.getSession(true);
+        String existingPendingSecretEnc = (String) session.getAttribute(PENDING_TOTP_SECRET_ATTR);
+        PendingSetup setup = adminTwoFactorService.startSetup(authentication.getName(), existingPendingSecretEnc);
+        if (existingPendingSecretEnc == null || existingPendingSecretEnc.isBlank()) {
+            session.setAttribute(PENDING_TOTP_SECRET_ATTR, setup.encryptedSecret());
+        }
         return setup.response();
     }
 

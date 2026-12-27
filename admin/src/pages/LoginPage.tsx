@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
+import { lockedMessage } from "../lib/lockedMessage";
 import { safeReturnPath } from "../lib/safeReturnPath";
 
 const INPUT_CLASS =
@@ -11,12 +12,6 @@ const ERROR_MESSAGES = {
   invalid: "E-mail ou senha inválidos.",
   failed: "Não foi possível entrar. Tente novamente.",
 } as const;
-
-function lockedMessage(retryAfterSeconds: number | undefined): string {
-  if (retryAfterSeconds === undefined) return "Muitas tentativas. Tente novamente mais tarde.";
-  const minutes = Math.ceil(retryAfterSeconds / 60);
-  return `Muitas tentativas. Tente novamente em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
-}
 
 export function LoginPage({ storeName }: { storeName: string }) {
   const { login } = useAuth();
