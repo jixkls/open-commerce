@@ -3,11 +3,16 @@ package org.opencommerce.identity.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +20,7 @@ import org.opencommerce.TestcontainersConfiguration;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.helper.RecoveryCodeHelper;
 import org.opencommerce.identity.helper.TotpHelper;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.shared.crypto.SecretCipher;
@@ -99,6 +105,15 @@ class AdminTwoFactorIT {
         String secret = setupJson.get("secret").asString();
         assertThat(setupJson.get("otpauthUri").asString()).startsWith("otpauth://totp/");
 
+        // Repeating setup on the same pending session returns the same secret instead of overwriting it.
+        MvcTestResult repeatedSetup = mockMvc.post().uri("/api/admin/auth/2fa/setup")
+                .cookie(pendingSession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .exchange();
+        assertThat(repeatedSetup).hasStatusOk();
+        assertThat(readJson(repeatedSetup).get("secret").asString()).isEqualTo(secret);
+        assertThat(readJson(repeatedSetup).get("otpauthUri").asString())
+                .isEqualTo(setupJson.get("otpauthUri").asString());
+
         // Wrong code is rejected and leaves admin unenrolled.
         MvcTestResult badEnroll = mockMvc.post().uri("/api/admin/auth/2fa/enroll")
                 .cookie(pendingSession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
@@ -123,15 +138,16 @@ class AdminTwoFactorIT {
         Cookie fullSession = enrolled.getResponse().getCookie(SESSION_COOKIE);
         assertThat(fullSession.getValue()).isNotEqualTo(pendingSession.getValue());
         assertThat(mockMvc.get().uri("/api/admin/audit").cookie(fullSession)).hasStatusOk();
+        assertSessionDoesNotContainPasswordHash();
 
-        // Secret is encrypted and recovery codes are hashed in the database.
+        // Secret is encrypted and recovery codes are Argon2id-hashed in the database.
         String storedSecretEnc = jdbc.sql("SELECT totp_secret_enc FROM admin_user WHERE email = :email")
                 .param("email", EMAIL).query(String.class).single();
         String storedRecoveryCodes = jdbc.sql("SELECT recovery_codes::text FROM admin_user WHERE email = :email")
                 .param("email", EMAIL).query(String.class).single();
         assertThat(storedSecretEnc).isNotEqualTo(secret);
         assertThat(secretCipher.decrypt(storedSecretEnc)).isEqualTo(secret);
-        assertThat(storedRecoveryCodes).doesNotContain(recoveryCode).contains("sha256$");
+        assertThat(storedRecoveryCodes).doesNotContain(recoveryCode).contains("$argon2id$");
 
         // Second login requires 2FA verification.
         MvcTestResult secondLogin = login(EMAIL, PASSWORD);
@@ -149,7 +165,7 @@ class AdminTwoFactorIT {
         assertThat(replay).hasStatus(422).bodyJson()
                 .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "invalid-two-factor-code");
 
-        // Using a recovery code signs in and marks it single-use.
+        // Using a recovery code signs in, strips password credentials from session, and marks it single-use.
         MvcTestResult recovered = mockMvc.post().uri("/api/admin/auth/2fa/verify")
                 .cookie(verifySession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -158,6 +174,7 @@ class AdminTwoFactorIT {
         assertThat(recovered).hasStatusOk();
         assertThat(mockMvc.get().uri("/api/admin/audit")
                 .cookie(recovered.getResponse().getCookie(SESSION_COOKIE))).hasStatusOk();
+        assertSessionDoesNotContainPasswordHash();
 
         // Reusing the same recovery code fails.
         Cookie thirdPending = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
@@ -171,6 +188,95 @@ class AdminTwoFactorIT {
         List<String> actions = jdbc.sql("SELECT action FROM audit_log WHERE occurred_at >= :start")
                 .param("start", Timestamp.from(start)).query(String.class).list();
         assertThat(actions).contains("ADMIN_2FA_ENROLLED", "ADMIN_2FA_RECOVERY_CODE_USED", "ADMIN_LOGIN");
+    }
+
+    @Test
+    void staleEnrollmentSessionCannotOverwriteEnabledTwoFactor() {
+        Cookie sessionA = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        Cookie sessionB = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+
+        String secretA = readJson(mockMvc.post().uri("/api/admin/auth/2fa/setup")
+                .cookie(sessionA, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .exchange()).get("secret").asString();
+        String codeA = TotpHelper.generateCode(secretA, TotpHelper.timeStep(clock.instant()));
+
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/enroll")
+                .cookie(sessionA, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(codeA)))
+                .hasStatusOk();
+
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/setup")
+                .cookie(sessionB, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                .hasStatus(422).bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "two-factor-already-enabled");
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/enroll")
+                .cookie(sessionB, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(codeA)))
+                .hasStatus(422).bodyJson()
+                .extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + "two-factor-already-enabled");
+    }
+
+    @Test
+    void recoveryCodeWorksEvenWhenTotpSecretCannotBeDecrypted() {
+        var batch = RecoveryCodeHelper.generateBatch(passwordEncoder);
+        AdminUser admin = adminUserRepository.findByEmail(EMAIL).orElseThrow();
+        admin.enableTwoFactor("not-decryptable-with-current-key",
+                jsonMapper.writeValueAsString(batch.storedCodes()), 1L);
+        adminUserRepository.saveAndFlush(admin);
+
+        Cookie verifySession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/verify")
+                .cookie(verifySession, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(batch.plaintextCodes().getFirst())))
+                .hasStatusOk();
+    }
+
+    @Test
+    void tenParallelInvalidVerifyRequestsDoNotExhaustPool() throws Exception {
+        String secret = TotpHelper.generateSecret();
+        AdminUser admin = adminUserRepository.findByEmail(EMAIL).orElseThrow();
+        admin.enableTwoFactor(secretCipher.encrypt(secret), "[]", TotpHelper.timeStep(clock.instant()) - 2);
+        adminUserRepository.saveAndFlush(admin);
+
+        Cookie verifySession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        CountDownLatch ready = new CountDownLatch(10);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (var pool = Executors.newFixedThreadPool(10)) {
+            List<Callable<Integer>> tasks = java.util.stream.IntStream.range(0, 10)
+                    .mapToObj(i -> (Callable<Integer>) () -> {
+                        ready.countDown();
+                        start.await();
+                        return mockMvc.post().uri("/api/admin/auth/2fa/verify")
+                                .cookie(verifySession, new Cookie(CSRF_COOKIE, csrfToken))
+                                .header(CSRF_HEADER, csrfToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"code\":\"000000\"}")
+                                .exchange().getResponse().getStatus();
+                    })
+                    .toList();
+            List<Future<Integer>> futures = tasks.stream().map(pool::submit).toList();
+            ready.await();
+            start.countDown();
+            List<Integer> statuses = futures.stream().map(future -> {
+                try {
+                    return future.get();
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            }).toList();
+
+            assertThat(statuses).doesNotContain(500);
+            assertThat(statuses.stream().filter(s -> s == 422).count()).isEqualTo(5);
+            assertThat(statuses.stream().filter(s -> s == 429).count()).isEqualTo(5);
+        }
     }
 
     @Test
@@ -200,6 +306,14 @@ class AdminTwoFactorIT {
 
         assertThat(locked).hasStatus(429);
         assertThat(Long.parseLong(locked.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 60L);
+    }
+
+    private void assertSessionDoesNotContainPasswordHash() {
+        List<byte[]> blobs = jdbc.sql("SELECT attribute_bytes FROM spring_session_attributes")
+                .query(byte[].class).list();
+        assertThat(blobs).isNotEmpty();
+        assertThat(blobs).allSatisfy(bytes ->
+                assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).doesNotContain("$argon2id$"));
     }
 
     private String csrfToken() {

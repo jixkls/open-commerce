@@ -69,6 +69,7 @@ export async function enrollTwoFactor(page: Page): Promise<TwoFactorState> {
   const state: TwoFactorState = { secret, lastStep: step, recoveryCodes };
   saveTwoFactorState(state);
 
+  await page.getByLabel(/Guardei meus códigos/i).check();
   await page.getByRole("button", { name: "Continuar para o painel" }).click();
   await expect(page).toHaveURL(/\/store$/);
   await expect(page.getByText(devAdmin.name)).toBeVisible();

@@ -15,6 +15,8 @@ import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.shared.config.StoreProperties;
 import org.opencommerce.shared.crypto.SecretCipher;
 import org.opencommerce.shared.error.TooManyAttemptsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 class AdminTwoFactorServiceTest {
@@ -29,7 +31,8 @@ class AdminTwoFactorServiceTest {
     private final AdminTwoFactorService service = new AdminTwoFactorService(
             adminUserRepository, mock(AdminUserDetailsService.class), mock(AdminUserMapper.class),
             mock(SecretCipher.class), new StoreProperties("open-commerce", "BRL"),
-            loginAttemptTracker, auditLogService, JsonMapper.builder().build(), Clock.systemUTC());
+            loginAttemptTracker, auditLogService, mock(PasswordEncoder.class),
+            JsonMapper.builder().build(), Clock.systemUTC(), mock(PlatformTransactionManager.class));
 
     @Test
     void verifyUndoesIpAttemptWhenTwoFactorScopeIsLocked() {

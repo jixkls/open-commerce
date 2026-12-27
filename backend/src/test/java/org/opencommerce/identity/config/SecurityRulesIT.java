@@ -258,6 +258,16 @@ class SecurityRulesIT {
                 .hasStatus(403);
         assertThat(mockMvc.post().uri("/api/admin/auth/2fa/setup").with(verification).with(csrf()))
                 .hasStatus(403);
+
+        var fullAdmin = user("a@example.com").roles("ADMIN");
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/setup").with(fullAdmin).with(csrf()))
+                .hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/enroll").with(fullAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+                .hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/auth/2fa/verify").with(fullAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+                .hasStatus(403);
     }
 
     @Test
