@@ -74,6 +74,8 @@ test("admin enrolls 2FA, keeps session, logs out, and verifies with single-use r
     await page.getByRole("button", { name: /Usar código de recuperação/i }).click();
     await page.getByLabel("Código de recuperação").fill(recoveryCode);
     await page.getByRole("button", { name: "Verificar" }).click();
+    await expect(page).toHaveURL(/\/store$/);
+    await expect(page.getByText(devAdmin.name)).toBeVisible();
     await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
   }
 
@@ -109,6 +111,8 @@ test("admin enrolls 2FA, keeps session, logs out, and verifies with single-use r
   await page.getByRole("button", { name: /Usar código de recuperação/i }).click();
   await page.getByLabel("Código de recuperação").fill(usedRecoveryCode);
   await page.getByRole("button", { name: "Verificar" }).click();
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(page.getByText(devAdmin.name)).toBeVisible();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
 
   await page.getByRole("button", { name: "Sair" }).click();

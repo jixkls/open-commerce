@@ -44,8 +44,8 @@ export function popRecoveryCode(): string {
 
 export async function submitPassword(page: Page, email = devAdmin.email, password = devAdmin.password): Promise<void> {
   await page.goto(`${adminUrl}/login`);
-  await page.getByLabel("E-mail").fill(email);
-  await page.getByLabel("Senha").fill(password);
+  await page.getByLabel("E-mail", { exact: true }).fill(email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 
@@ -71,6 +71,8 @@ export async function enrollTwoFactor(page: Page): Promise<TwoFactorState> {
 
   await page.getByLabel(/Guardei meus códigos/i).check();
   await page.getByRole("button", { name: "Continuar para o painel" }).click();
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(page.getByText(devAdmin.name)).toBeVisible();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
   await expect(page.locator("h1")).toHaveText("open-commerce");
   return state;
@@ -96,6 +98,8 @@ export async function verifyTwoFactor(page: Page): Promise<void> {
     await page.getByRole("button", { name: "Verificar" }).click();
   }
 
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(page.getByText(devAdmin.name)).toBeVisible();
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
   await expect(page.locator("h1")).toHaveText("open-commerce");
 }
