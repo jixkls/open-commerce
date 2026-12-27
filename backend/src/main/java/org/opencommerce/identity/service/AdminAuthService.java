@@ -1,8 +1,12 @@
 package org.opencommerce.identity.service;
 
+import java.util.List;
 import java.util.Optional;
+import org.opencommerce.identity.AdminAuthStatus;
 import org.opencommerce.identity.LockoutScope;
+import org.opencommerce.identity.TwoFactorAuthority;
 import org.opencommerce.identity.dto.AdminLoginRequest;
+import org.opencommerce.identity.dto.AdminSessionResponse;
 import org.opencommerce.identity.dto.AdminUserResponse;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.helper.ClientIpKey;
@@ -18,6 +22,7 @@ import org.springframework.security.authentication.InternalAuthenticationService
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 
 @ConditionalOnWebApplication(type = Type.SERVLET)
@@ -40,10 +45,20 @@ public class AdminAuthService {
         this.auditLogService = auditLogService;
     }
 
-    public Authentication login(AdminLoginRequest request, String clientIp) {
-        Authentication authentication = authenticate(request, clientIp);
-        auditLogService.recordAuthentication(authentication.getName(), AuditLogService.ADMIN_LOGIN);
-        return authentication;
+    public record PendingAuthResult(Authentication authentication, AdminSessionResponse response) {
+    }
+
+    public PendingAuthResult startPendingAuthentication(AdminLoginRequest request, String clientIp) {
+        Authentication passwordAuth = authenticate(request, clientIp);
+        AdminUser adminUser = adminUserRepository.findByEmail(passwordAuth.getName()).orElseThrow();
+        boolean enrolled = adminUser.isTwoFactorEnabled();
+        String authority = enrolled ? TwoFactorAuthority.VERIFICATION : TwoFactorAuthority.ENROLLMENT;
+        AdminAuthStatus status = enrolled
+                ? AdminAuthStatus.TWO_FACTOR_VERIFICATION_REQUIRED
+                : AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED;
+        Authentication pendingAuth = UsernamePasswordAuthenticationToken.authenticated(
+                adminUser.getEmail(), null, List.of(new SimpleGrantedAuthority(authority)));
+        return new PendingAuthResult(pendingAuth, new AdminSessionResponse(status, null, adminUser.getEmail()));
     }
 
     public void recordLogout(Authentication authentication) {
@@ -86,10 +101,44 @@ public class AdminAuthService {
         return adminUserMapper.toResponse(adminUserRepository.findByEmail(authentication.getName()).orElseThrow());
     }
 
+    public AdminSessionResponse sessionResponse(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.isAuthenticated()) {
+            return new AdminSessionResponse(AdminAuthStatus.ANONYMOUS, null, null);
+        }
+        if (hasAuthority(authentication, TwoFactorAuthority.ENROLLMENT)) {
+            return new AdminSessionResponse(AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED, null,
+                    authentication.getName());
+        }
+        if (hasAuthority(authentication, TwoFactorAuthority.VERIFICATION)) {
+            return new AdminSessionResponse(AdminAuthStatus.TWO_FACTOR_VERIFICATION_REQUIRED, null,
+                    authentication.getName());
+        }
+        return currentUser(authentication)
+                .filter(user -> user != null)
+                .map(user -> new AdminSessionResponse(AdminAuthStatus.AUTHENTICATED, user, null))
+                .orElseGet(() -> new AdminSessionResponse(AdminAuthStatus.ANONYMOUS, null, null));
+    }
+
+    public boolean isFullyAuthenticated(Authentication authentication) {
+        return authentication != null
+                && !(authentication instanceof AnonymousAuthenticationToken)
+                && authentication.isAuthenticated()
+                && !hasAuthority(authentication, TwoFactorAuthority.ENROLLMENT)
+                && !hasAuthority(authentication, TwoFactorAuthority.VERIFICATION);
+    }
+
     public Optional<AdminUserResponse> currentUser(Authentication authentication) {
-        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+        if (!isFullyAuthenticated(authentication)) {
             return Optional.empty();
         }
-        return adminUserRepository.findByEmail(authentication.getName()).map(adminUserMapper::toResponse);
+        return adminUserRepository.findByEmail(authentication.getName())
+                .filter(AdminUser::isActive)
+                .map(adminUserMapper::toResponse);
+    }
+
+    private static boolean hasAuthority(Authentication authentication, String authority) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(granted -> authority.equals(granted.getAuthority()));
     }
 }

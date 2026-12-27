@@ -32,9 +32,13 @@ export function LoginPage({ storeName }: { storeName: string }) {
     setSubmitting(true);
     setErrorMessage(undefined);
     const result = await login(email, password);
+    const from = (location.state as { from?: unknown } | null)?.from;
     if (result === "ok") {
-      const from = (location.state as { from?: unknown } | null)?.from;
       navigate(safeReturnPath(from), { replace: true });
+    } else if (result === "enrollment_required") {
+      navigate("/2fa/setup", { replace: true, state: { from } });
+    } else if (result === "verification_required") {
+      navigate("/2fa/verify", { replace: true, state: { from } });
     } else {
       setErrorMessage(typeof result === "string" ? ERROR_MESSAGES[result] : lockedMessage(result.retryAfterSeconds));
       setSubmitting(false);

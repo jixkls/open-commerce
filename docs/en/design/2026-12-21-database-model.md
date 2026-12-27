@@ -736,13 +736,14 @@ stateDiagram-v2
 | `email` | `varchar` | `UK` | Admin login email. |
 | `password_hash` | `varchar` | — | Argon2id password hash. |
 | `role` | `varchar` | — | RBAC role in the admin panel. |
-| `totp_secret_enc` | `varchar` | — | AES-256-GCM encrypted TOTP authenticator secret. |
+| `totp_secret_enc` | `varchar(512)` | — | AES-256-GCM encrypted TOTP authenticator secret. |
 | `recovery_codes` | `jsonb` | — | JSON array of ~8 hashed single-use 2FA recovery codes ({hash, used_at}). |
+| `totp_last_used_step` | `bigint` | — | Last accepted 30 s TOTP time step; prevents code replay within the skew window. |
 | `active` | `boolean` | — | Soft-delete flag preserving historical audit trails. |
 
-- **Database constraints:** `UNIQUE(email)` · `name NOT NULL`
-- **Application rules:** Last active `ADMIN` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; the progressive lockout lives in `login_lockout`.
-- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-3 columns arrive in their own migration; `OWNER` was migrated to `ADMIN`, and the `MANAGER` role and `admin_user_module` table were added in F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
+- **Database constraints:** `UNIQUE(email)` · `name NOT NULL` · `CHECK(totp_last_used_step IS NULL OR totp_last_used_step >= 0)` · `CHECK(recovery_codes IS NULL OR jsonb_typeof(recovery_codes) = 'array')`
+- **Application rules:** Last active `ADMIN` cannot be deactivated or demoted; `totp_secret_enc` encrypted via `SecretCipher`; the progressive lockout lives in `login_lockout` (`ADMIN_EMAIL`, `ADMIN_IP`, and `ADMIN_2FA`).
+- **Implementation note:** implemented in F1-1 (migration `V5__admin_user.sql`) with the base columns, `name`, `email`, `password_hash`, `role`, and `active`; the F1-3 columns and the `ADMIN_2FA` lockout scope were added in `V12__admin_user_2fa.sql`; `OWNER` was migrated to `ADMIN`, and the `MANAGER` role and `admin_user_module` table were added in F1-8 (`V8__admin_role_hierarchy_and_modules.sql`). `email` is `varchar(100)`, stored normalized (lowercase, trimmed), with a database `CHECK`.
 - **Enums:** `role`:
   - `ADMIN` — level 3: full access (all modules implicit), manages any role while preserving the last active admin
   - `MANAGER` — level 2: modules granted in `admin_user_module`, manages `OPERATOR` within own modules

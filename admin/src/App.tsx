@@ -6,6 +6,8 @@ import { safeReturnPath } from "./lib/safeReturnPath";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
+import { TwoFactorSetupPage } from "./pages/TwoFactorSetupPage";
+import { TwoFactorVerifyPage } from "./pages/TwoFactorVerifyPage";
 import { WorldOverviewPage } from "./pages/WorldOverviewPage";
 import { AdminShell } from "./shell/AdminShell";
 import { RouteGuard } from "./shell/RouteGuard";
@@ -32,6 +34,12 @@ export function AdminApp(props: AdminAppProps) {
       <AdminRoutes {...props} />
     </AuthProvider>
   );
+}
+
+function unauthenticatedRedirect(status: "anonymous" | "two_factor_enrollment" | "two_factor_verification"): string {
+  if (status === "two_factor_enrollment") return "/2fa/setup";
+  if (status === "two_factor_verification") return "/2fa/verify";
+  return "/login";
 }
 
 function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
@@ -73,6 +81,7 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
       : worlds;
   const defaultWorld = getDefaultWorld(visibleWorlds);
   const enabledWorlds = visibleWorlds.filter((world) => world.enabled);
+  const returnTo = safeReturnPath((location.state as { from?: unknown } | null)?.from);
 
   return (
     <Routes>
@@ -80,9 +89,41 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
         path="/login"
         element={
           authState.status === "authenticated" ? (
-            <Navigate to={safeReturnPath((location.state as { from?: unknown } | null)?.from)} replace />
+            <Navigate to={returnTo} replace />
+          ) : authState.status === "two_factor_enrollment" ? (
+            <Navigate to="/2fa/setup" replace state={location.state} />
+          ) : authState.status === "two_factor_verification" ? (
+            <Navigate to="/2fa/verify" replace state={location.state} />
           ) : (
             <LoginPage storeName={state.name} />
+          )
+        }
+      />
+      <Route
+        path="/2fa/setup"
+        element={
+          authState.status === "two_factor_enrollment" ? (
+            <TwoFactorSetupPage storeName={state.name} />
+          ) : authState.status === "authenticated" ? (
+            <Navigate to={returnTo} replace />
+          ) : authState.status === "two_factor_verification" ? (
+            <Navigate to="/2fa/verify" replace state={location.state} />
+          ) : (
+            <Navigate to="/login" replace state={location.state} />
+          )
+        }
+      />
+      <Route
+        path="/2fa/verify"
+        element={
+          authState.status === "two_factor_verification" ? (
+            <TwoFactorVerifyPage storeName={state.name} />
+          ) : authState.status === "authenticated" ? (
+            <Navigate to={returnTo} replace />
+          ) : authState.status === "two_factor_enrollment" ? (
+            <Navigate to="/2fa/setup" replace state={location.state} />
+          ) : (
+            <Navigate to="/login" replace state={location.state} />
           )
         }
       />
@@ -92,7 +133,9 @@ function AdminRoutes({ worlds = DEFAULT_WORLDS }: AdminAppProps) {
             isAllowed={authState.status === "authenticated"}
             fallback={
               <Navigate
-                to="/login"
+                to={unauthenticatedRedirect(
+                  authState.status === "authenticated" ? "anonymous" : authState.status,
+                )}
                 replace
                 state={{ from: location.pathname + location.search }}
               />
