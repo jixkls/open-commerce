@@ -62,8 +62,6 @@ class Redirect301IT {
     @BeforeEach
     @AfterEach
     void cleanUp() {
-        jdbc.sql("DELETE FROM redirect_301_aud").update();
-        jdbc.sql("DELETE FROM audit_revision").update();
         jdbc.sql("DELETE FROM redirect_301").update();
     }
 

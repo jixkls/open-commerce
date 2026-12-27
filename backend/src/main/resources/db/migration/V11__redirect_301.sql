@@ -25,3 +25,13 @@ CREATE TABLE redirect_301_aud (
 );
 
 CREATE INDEX redirect_301_active_idx ON redirect_301 (active) WHERE active = true;
+
+CREATE TRIGGER redirect_301_aud_append_only
+    BEFORE UPDATE OR DELETE ON redirect_301_aud
+    FOR EACH ROW
+    EXECUTE FUNCTION forbid_update_delete();
+
+CREATE TRIGGER redirect_301_aud_append_only_truncate
+    BEFORE TRUNCATE ON redirect_301_aud
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION forbid_update_delete();

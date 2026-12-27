@@ -783,12 +783,12 @@ stateDiagram-v2
 | `admin_user_id` | `uuid` | `FK` | Admin user who performed the action. |
 | `action` | `varchar` | — | Operation name (e.g. UPDATE_PRODUCT, CANCEL_ORDER). |
 | `entity_type` | `varchar` | — | Target entity type (e.g. Product, Order, Coupon). |
-| `entity_id` | `uuid` | — | Target entity ID. |
+| `entity_id` | `uuid` | — | Target entity ID; NULL when the action has no single record. |
 | `before_state` | `jsonb` | — | Serialized state prior to change (NULL on create). |
-| `after_state` | `jsonb` | — | Serialized state after change. |
+| `after_state` | `jsonb` | — | Serialized state after change (NULL on removal). |
 | `occurred_at` | `timestamptz` | — | Exact UTC timestamp. |
 
-- **Database constraints:** `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `forbid_update_delete()` triggers (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` and `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
+- **Database constraints:** `FK admin_user_id -> admin_user(id) ON DELETE RESTRICT` · `CHECK(action ~ '^[A-Z][A-Z0-9_]*$')` (UPPER_SNAKE_CASE) · nullable `entity_id` · `forbid_update_delete()` triggers (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` and `BEFORE TRUNCATE ... FOR EACH STATEMENT`)
 
 #### `login_lockout` (`identity`)
 

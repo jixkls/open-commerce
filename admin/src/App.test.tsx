@@ -228,7 +228,7 @@ describe("App", () => {
     fireEvent.click(mlOption);
     expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("main")).getByText(/Gerencie catálogo, vendas, conteúdo e operação da sua loja virtual/i),
+      within(screen.getByRole("main")).getByText(/Gerencie catálogo, vendas, conteúdo e operação/i),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -236,11 +236,13 @@ describe("App", () => {
     expect(trigger).toHaveFocus();
 
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
-    expect(within(catalog.getByRole("link", { name: /Produtos/i })).getByText("Em breve")).toBeInTheDocument();
-    expect(catalog.getByRole("link", { name: /Produtos/i })).toHaveAttribute("href", "/store/products");
+    expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveAttribute("href", "/store/products");
+    expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveTextContent("Em breve");
     const content = within(screen.getByRole("region", { name: "Conteúdo" }));
-    expect(within(content.getByRole("link", { name: /Redirecionamentos/i })).queryByText("Em breve")).not.toBeInTheDocument();
-    expect(content.getByRole("link", { name: /Redirecionamentos/i })).toHaveAttribute("href", "/store/redirects");
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).toHaveAttribute("href", "/store/redirects");
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
+    const operations = within(screen.getByRole("region", { name: "Operação" }));
+    expect(operations.getByRole("link", { name: /Auditoria/ })).not.toHaveTextContent("Em breve");
   });
 
   it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {
@@ -353,6 +355,30 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("link", { name: /Voltar para Visão geral/i }));
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("adminOpensTheAuditPage", async () => {
+    stubApiByPath({
+      "GET /api/admin/audit": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+    });
+
+    renderAt("/store/audit");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Auditoria" })).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum registro encontrado.")).toBeInTheDocument();
+  });
+
+  it("userWithoutAuditModuleDoesNotSeeNorOpenTheAuditPage", async () => {
+    const fetchStub = stubApiByPath({}, "MANAGER", ["ORDERS"]);
+
+    renderAt("/store/audit");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).queryByRole("link", { name: /Auditoria/i })).not.toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/audit"),
+    ).toBe(false);
   });
 
   it("opensAndClosesMobileDrawerWithButtonAndEscape", async () => {
