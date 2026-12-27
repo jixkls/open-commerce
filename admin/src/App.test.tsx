@@ -284,6 +284,9 @@ describe("App", () => {
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
     expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveAttribute("href", "/store/products");
     expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveTextContent("Em breve");
+    const content = within(screen.getByRole("region", { name: "Conteúdo" }));
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).toHaveAttribute("href", "/store/redirects");
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
     const operations = within(screen.getByRole("region", { name: "Operação" }));
     expect(operations.getByRole("link", { name: /Auditoria/ })).not.toHaveTextContent("Em breve");
   });
@@ -452,6 +455,23 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("redirectsRouteRequiresContentModule", async () => {
+    stubApiByPath(
+      { "GET /api/admin/redirects": () => Response.json([]) },
+      "OPERATOR",
+      ["CONTENT"],
+    );
+
+    const { unmount } = renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Redirecionamentos 301" })).toBeInTheDocument();
+    unmount();
+
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Redirecionamentos 301" })).not.toBeInTheDocument();
   });
 
   it("operatorNavigationShowsOnlyGrantedModules", async () => {
