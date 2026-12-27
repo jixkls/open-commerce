@@ -8,6 +8,8 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -246,37 +248,54 @@ class AdminTwoFactorIT {
 
         Cookie verifySession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
         String csrfToken = csrfToken();
-        CountDownLatch ready = new CountDownLatch(10);
-        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> invalidVerify = () -> mockMvc.post().uri("/api/admin/auth/2fa/verify")
+                .cookie(verifySession, new Cookie(CSRF_COOKIE, csrfToken))
+                .header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"000000\"}")
+                .exchange().getResponse().getStatus();
 
-        try (var pool = Executors.newFixedThreadPool(10)) {
-            List<Callable<Integer>> tasks = java.util.stream.IntStream.range(0, 10)
-                    .mapToObj(i -> (Callable<Integer>) () -> {
-                        ready.countDown();
-                        start.await();
-                        return mockMvc.post().uri("/api/admin/auth/2fa/verify")
-                                .cookie(verifySession, new Cookie(CSRF_COOKIE, csrfToken))
-                                .header(CSRF_HEADER, csrfToken)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"code\":\"000000\"}")
-                                .exchange().getResponse().getStatus();
-                    })
-                    .toList();
-            List<Future<Integer>> futures = tasks.stream().map(pool::submit).toList();
-            ready.await();
-            start.countDown();
-            List<Integer> statuses = futures.stream().map(future -> {
-                try {
-                    return future.get();
-                } catch (Exception ex) {
-                    throw new RuntimeException(ex);
-                }
-            }).toList();
+        List<Integer> statuses = startTogether(Collections.nCopies(10, invalidVerify));
 
-            assertThat(statuses).doesNotContain(500);
-            assertThat(statuses.stream().filter(s -> s == 422).count()).isEqualTo(5);
-            assertThat(statuses.stream().filter(s -> s == 429).count()).isEqualTo(5);
-        }
+        assertThat(statuses).doesNotContain(500);
+        assertThat(statuses.stream().filter(s -> s == 422).count()).isEqualTo(5);
+        assertThat(statuses.stream().filter(s -> s == 429).count()).isEqualTo(5);
+    }
+
+    @Test
+    void parallelVerifyWithTheSameTotpCodeAcceptsOnlyOne() throws Exception {
+        String secret = TotpHelper.generateSecret();
+        AdminUser admin = adminUserRepository.findByEmail(EMAIL).orElseThrow();
+        admin.enableTwoFactor(secretCipher.encrypt(secret), "[]", TotpHelper.timeStep(clock.instant()) - 2);
+        adminUserRepository.saveAndFlush(admin);
+
+        Cookie firstSession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        Cookie secondSession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        String validCode = TotpHelper.generateCode(secret, TotpHelper.timeStep(clock.instant()));
+
+        List<MvcTestResult> results = startTogether(List.of(
+                () -> submitCode("/api/admin/auth/2fa/verify", firstSession, csrfToken, validCode),
+                () -> submitCode("/api/admin/auth/2fa/verify", secondSession, csrfToken, validCode)));
+
+        assertOneSucceededAndOneRejected(results, "invalid-two-factor-code");
+    }
+
+    @Test
+    void parallelEnrollmentFromTwoSessionsEnablesTwoFactorOnlyOnce() throws Exception {
+        Cookie firstSession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        Cookie secondSession = login(EMAIL, PASSWORD).getResponse().getCookie(SESSION_COOKIE);
+        String csrfToken = csrfToken();
+        String firstCode = TotpHelper.generateCode(setupSecret(firstSession, csrfToken),
+                TotpHelper.timeStep(clock.instant()));
+        String secondCode = TotpHelper.generateCode(setupSecret(secondSession, csrfToken),
+                TotpHelper.timeStep(clock.instant()));
+
+        List<MvcTestResult> results = startTogether(List.of(
+                () -> submitCode("/api/admin/auth/2fa/enroll", firstSession, csrfToken, firstCode),
+                () -> submitCode("/api/admin/auth/2fa/enroll", secondSession, csrfToken, secondCode)));
+
+        assertOneSucceededAndOneRejected(results, "two-factor-already-enabled");
     }
 
     @Test
@@ -306,6 +325,48 @@ class AdminTwoFactorIT {
 
         assertThat(locked).hasStatus(429);
         assertThat(Long.parseLong(locked.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 60L);
+    }
+
+    private <T> List<T> startTogether(List<Callable<T>> requests) throws Exception {
+        CountDownLatch ready = new CountDownLatch(requests.size());
+        CountDownLatch start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(requests.size())) {
+            List<Future<T>> futures = requests.stream().map(request -> pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return request.call();
+            })).toList();
+            ready.await();
+            start.countDown();
+            List<T> responses = new ArrayList<>();
+            for (Future<T> future : futures) {
+                responses.add(future.get());
+            }
+            return responses;
+        }
+    }
+
+    private String setupSecret(Cookie session, String csrfToken) {
+        return readJson(mockMvc.post().uri("/api/admin/auth/2fa/setup")
+                .cookie(session, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .exchange()).get("secret").asString();
+    }
+
+    private MvcTestResult submitCode(String uri, Cookie session, String csrfToken, String code) {
+        return mockMvc.post().uri(uri)
+                .cookie(session, new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(code))
+                .exchange();
+    }
+
+    private void assertOneSucceededAndOneRejected(List<MvcTestResult> results, String problemType) {
+        assertThat(results).extracting(result -> result.getResponse().getStatus())
+                .containsExactlyInAnyOrder(200, 422);
+        MvcTestResult rejected = results.stream()
+                .filter(result -> result.getResponse().getStatus() == 422)
+                .findFirst().orElseThrow();
+        assertThat(rejected).bodyJson().extractingPath("$.type").isEqualTo(PROBLEM_PREFIX + problemType);
     }
 
     private void assertSessionDoesNotContainPasswordHash() {
