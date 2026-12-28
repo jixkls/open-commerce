@@ -157,11 +157,14 @@ describe("AuditLogPage", () => {
       ["Usuário desativado", "ADMIN_USER_DEACTIVATED"],
       ["Usuário reativado", "ADMIN_USER_ACTIVATED"],
       ["2FA redefinido", "ADMIN_USER_2FA_RESET"],
+      ["Criação de categoria", "CREATE_CATEGORY"],
+      ["Alteração de categoria", "UPDATE_CATEGORY"],
     ]);
     const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
     expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
       ["Todos", ""],
       ["Usuário do admin", "AdminUser"],
+      ["Categoria", "Category"],
     ]);
   });
 

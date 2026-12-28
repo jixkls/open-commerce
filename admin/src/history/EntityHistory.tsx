@@ -1,15 +1,9 @@
+import type { components } from "@open-commerce/api-client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FieldChanges } from "./FieldChanges";
-import type { FieldChange } from "./FieldChanges";
 import { formatDateTime } from "./format";
 
-export interface EntityRevision {
-  revision: number;
-  changedAt: string;
-  changedBy: string;
-  kind: "CREATED" | "UPDATED" | "DELETED";
-  changes: FieldChange[];
-}
+export type EntityRevision = components["schemas"]["EntityRevision"];
 
 export interface EntityHistoryProps {
   id: string;
