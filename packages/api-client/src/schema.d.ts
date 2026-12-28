@@ -164,6 +164,86 @@ export interface paths {
         patch: operations["updateStatus"];
         trace?: never;
     };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAdminUsers"];
+        put?: never;
+        post: operations["createAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdminUser"];
+        put: operations["updateAdminUser"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/2fa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resetAdminUserTwoFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activateAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deactivateAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/store/meta": {
         parameters: {
             query?: never;
@@ -240,6 +320,30 @@ export interface components {
             status: "ANONYMOUS" | "TWO_FACTOR_ENROLLMENT_REQUIRED" | "TWO_FACTOR_VERIFICATION_REQUIRED" | "AUTHENTICATED";
             user?: components["schemas"]["AdminUserResponse"];
         };
+        AdminUserDetailResponse: {
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
+            /** Format: uuid */
+            id: string;
+            modules: ("CATALOG" | "ORDERS" | "CUSTOMERS" | "COUPONS" | "CONTENT" | "EMAILS" | "AUDIT" | "INTEGRATIONS" | "MERCADO_LIVRE")[];
+            name: string;
+            /** @enum {string} */
+            role: "ADMIN" | "MANAGER" | "OPERATOR";
+            twoFactorEnabled: boolean;
+        };
+        AdminUserPageResponse: {
+            items: components["schemas"]["AdminUserDetailResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
         AdminUserResponse: {
             email: string;
             /** Format: uuid */
@@ -275,6 +379,15 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
+        CreateAdminUserRequest: {
+            /** Format: email */
+            email: string;
+            modules?: ("CATALOG" | "ORDERS" | "CUSTOMERS" | "COUPONS" | "CONTENT" | "EMAILS" | "AUDIT" | "INTEGRATIONS" | "MERCADO_LIVRE")[];
+            name: string;
+            password: string;
+            /** @enum {string} */
+            role: "ADMIN" | "MANAGER" | "OPERATOR";
+        };
         CreateRedirectRequest: {
             active?: boolean;
             sourcePath: string;
@@ -307,6 +420,12 @@ export interface components {
             issuer: string;
             otpauthUri: string;
             secret: string;
+        };
+        UpdateAdminUserRequest: {
+            modules?: ("CATALOG" | "ORDERS" | "CUSTOMERS" | "COUPONS" | "CONTENT" | "EMAILS" | "AUDIT" | "INTEGRATIONS" | "MERCADO_LIVRE")[];
+            name: string;
+            /** @enum {string} */
+            role: "ADMIN" | "MANAGER" | "OPERATOR";
         };
         UpdateRedirectRequest: {
             active: boolean;
@@ -601,6 +720,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRedirectResponse"];
+                };
+            };
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: {
+                role?: "ADMIN" | "MANAGER" | "OPERATOR";
+                active?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserPageResponse"];
+                };
+            };
+        };
+    };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+        };
+    };
+    getAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+        };
+    };
+    updateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+        };
+    };
+    resetAdminUserTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+        };
+    };
+    activateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+        };
+    };
+    deactivateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
                 };
             };
         };

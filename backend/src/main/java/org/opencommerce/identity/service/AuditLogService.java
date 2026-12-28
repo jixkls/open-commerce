@@ -27,6 +27,11 @@ public class AuditLogService implements AdminAuditLog {
     public static final String ADMIN_LOGOUT = "ADMIN_LOGOUT";
     public static final String ADMIN_2FA_ENROLLED = "ADMIN_2FA_ENROLLED";
     public static final String ADMIN_2FA_RECOVERY_CODE_USED = "ADMIN_2FA_RECOVERY_CODE_USED";
+    public static final String ADMIN_USER_CREATED = "ADMIN_USER_CREATED";
+    public static final String ADMIN_USER_UPDATED = "ADMIN_USER_UPDATED";
+    public static final String ADMIN_USER_DEACTIVATED = "ADMIN_USER_DEACTIVATED";
+    public static final String ADMIN_USER_ACTIVATED = "ADMIN_USER_ACTIVATED";
+    public static final String ADMIN_USER_2FA_RESET = "ADMIN_USER_2FA_RESET";
 
     private final AuditLogEntryRepository auditLogEntryRepository;
     private final AuditLogQueries auditLogQueries;

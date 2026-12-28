@@ -3,6 +3,7 @@ package org.opencommerce.shared.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.opencommerce.shared.error.BusinessException;
+import org.opencommerce.shared.error.ConflictException;
 import org.opencommerce.shared.error.NotFoundException;
 import org.opencommerce.shared.error.TooManyAttemptsException;
 import java.time.Duration;
@@ -15,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
@@ -44,6 +46,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/not-found")
         void notFound() {
             throw new NotFoundException("item-not-found", "Item not found");
+        }
+
+        @GetMapping("/test/conflict")
+        void conflict() {
+            throw new ConflictException("concurrent-modification", "Already modified");
+        }
+
+        @GetMapping("/test/optimistic-lock")
+        void optimisticLock() {
+            throw new ObjectOptimisticLockingFailureException("AdminUser", "secret-internal-id");
         }
 
         @PostMapping("/test/validate")
@@ -101,6 +113,24 @@ class GlobalExceptionHandlerTest {
                 .satisfies(json -> {
                     assertThat(json).extractingPath("$.status").isEqualTo(404);
                     assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/item-not-found");
+                });
+    }
+
+    @Test
+    void conflictAndOptimisticLockReturn409WithoutInternalDetails() {
+        assertProblem("/test/conflict", 409, "concurrent-modification", "Already modified");
+
+        assertThat(mockMvc.get().uri("/test/optimistic-lock"))
+                .hasStatus(409)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.status").isEqualTo(409);
+                    assertThat(json).extractingPath("$.type")
+                            .isEqualTo("https://open-commerce.dev/problems/concurrent-modification");
+                    assertThat(json).extractingPath("$.detail").asString()
+                            .doesNotContain("secret-internal-id")
+                            .doesNotContain("AdminUser");
                 });
     }
 

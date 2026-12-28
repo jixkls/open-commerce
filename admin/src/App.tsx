@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
 import { safeReturnPath } from "./lib/safeReturnPath";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RedirectsPage } from "./pages/RedirectsPage";
@@ -19,6 +20,7 @@ import type { WorldDefinition, WorldId, WorldNavItem } from "./worlds/worlds";
 const SECTION_PAGES: Partial<Record<`${WorldId}:${string}`, ComponentType>> = {
   "store:audit": AuditLogPage,
   "store:redirects": RedirectsPage,
+  "store:users": AdminUsersPage,
 };
 
 function sectionElement(world: WorldDefinition, item: WorldNavItem) {
