@@ -13,11 +13,14 @@ export function formatDateTime(iso: string): string {
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_LOGIN: "Login no painel",
   ADMIN_LOGOUT: "Logout do painel",
+  CREATE_CATEGORY: "Criação de categoria",
+  UPDATE_CATEGORY: "Alteração de categoria",
   RESEND_EMAIL: "Reenvio de e-mail",
   SEND_TEST_EMAIL: "Envio de e-mail de teste",
 };
 
 export const ENTITY_LABELS: Readonly<Record<string, string>> = {
   AdminUser: "Usuário do admin",
+  Category: "Categoria",
   EmailLog: "E-mail enviado",
 };

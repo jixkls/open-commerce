@@ -284,6 +284,8 @@ describe("App", () => {
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
     expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveAttribute("href", "/store/products");
     expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveTextContent("Em breve");
+    expect(catalog.getByRole("link", { name: /Categorias/ })).toHaveAttribute("href", "/store/categories");
+    expect(catalog.getByRole("link", { name: /Categorias/ })).not.toHaveTextContent("Em breve");
     const content = within(screen.getByRole("region", { name: "Conteúdo" }));
     expect(content.getByRole("link", { name: /Redirecionamentos/ })).toHaveAttribute("href", "/store/redirects");
     expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
@@ -456,6 +458,26 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("categoriesRouteRequiresCatalogModule", async () => {
+    stubApiByPath(
+      { "GET /api/admin/categories": () => Response.json([]) },
+      "OPERATOR",
+      ["CATALOG"],
+    );
+
+    const { unmount } = renderAt("/store/categories");
+    expect(await screen.findByRole("heading", { level: 2, name: "Categorias" })).toBeInTheDocument();
+    unmount();
+
+    const fetchStub = stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/categories");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Categorias" })).not.toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/categories"),
+    ).toBe(false);
   });
 
   it("redirectsRouteRequiresContentModule", async () => {
