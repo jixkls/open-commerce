@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { useStoreMeta } from "./hooks/useStoreMeta";
 import { safeReturnPath } from "./lib/safeReturnPath";
 import { AuditLogPage } from "./pages/AuditLogPage";
+import { CategoriesPage } from "./pages/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RedirectsPage } from "./pages/RedirectsPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
@@ -18,6 +19,7 @@ import type { WorldDefinition, WorldId, WorldNavItem } from "./worlds/worlds";
 
 const SECTION_PAGES: Partial<Record<`${WorldId}:${string}`, ComponentType>> = {
   "store:audit": AuditLogPage,
+  "store:categories": CategoriesPage,
   "store:redirects": RedirectsPage,
 };
 

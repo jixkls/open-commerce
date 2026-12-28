@@ -79,7 +79,7 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         label: "Catálogo",
         items: [
           { id: "products", label: "Produtos", segment: "products", icon: "Package", status: "soon", module: "CATALOG" },
-          { id: "categories", label: "Categorias", segment: "categories", icon: "FolderTree", status: "soon", module: "CATALOG" },
+          { id: "categories", label: "Categorias", segment: "categories", icon: "FolderTree", status: "ready", module: "CATALOG" },
           { id: "stock", label: "Estoque", segment: "stock", icon: "Boxes", status: "soon", module: "CATALOG" },
         ],
       },
