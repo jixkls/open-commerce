@@ -73,6 +73,7 @@ Documentation-only changes follow the same pattern, with the type of the branch 
 ## Pull requests
 
 - Every PR needs **approval from at least one reviewer** and a green CI.
+- On `main`, that approval must come from the maintainer (@jixkls), the code owner in `.github/CODEOWNERS`.
 - Every PR must contain (the template already has the sections):
   - **Title:** same format as commits.
   - **Context:** the problem or card that motivated the change.

@@ -1,18 +1,62 @@
 import { createApiClient } from "@open-commerce/api-client";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App, { AdminApp } from "./App";
-import { getApi } from "./lib/api";
+import { ALL_ADMIN_MODULES } from "./auth/roles";
+import type { AdminModule, AdminRole } from "./auth/roles";
+import { getApi, SESSION_EXPIRED_EVENT } from "./lib/api";
 import { RouteGuard } from "./shell/RouteGuard";
 import { DEFAULT_WORLDS } from "./worlds/worlds";
 
 vi.mock("./lib/api");
 
-function stubApi(response: Response) {
-  const fetchStub = vi.fn(async () => response);
+const ADMIN = {
+  id: "9b2f3c1e-0000-4000-8000-000000000001",
+  name: "Ana Admin",
+  email: "ana@loja.com",
+  role: "ADMIN" as AdminRole,
+  modules: [...ALL_ADMIN_MODULES] as AdminModule[],
+};
+
+type Responder = (request: Request) => Response;
+type Responders = Record<string, Responder>;
+
+// Answers by "METHOD path"; anything not overridden defaults to a signed-in ADMIN.
+function stubApiByPath(
+  overrides: Responders = {},
+  role: AdminRole = ADMIN.role,
+  modules: readonly AdminModule[] = ALL_ADMIN_MODULES,
+) {
+  const responders: Responders = {
+    "GET /api/store/meta": () => Response.json({ name: "open-commerce", currency: "BRL" }),
+    "GET /api/admin/auth/session": () =>
+      Response.json({ status: "AUTHENTICATED", user: { ...ADMIN, role, modules } }),
+    ...overrides,
+  };
+  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+    const request = input as Request;
+    const responder = responders[`${request.method} ${new URL(request.url).pathname}`];
+    return responder ? responder(request) : new Response(null, { status: 404 });
+  });
   vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
   return fetchStub;
+}
+
+function stubApi(storeMeta: Response) {
+  return stubApiByPath({ "GET /api/store/meta": () => storeMeta.clone() });
+}
+
+const SIGNED_OUT: Responders = {
+  "GET /api/admin/auth/session": () => Response.json({ status: "ANONYMOUS" }),
+};
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AdminApp />
+    </MemoryRouter>,
+  );
 }
 
 describe("App", () => {
@@ -31,11 +75,13 @@ describe("App", () => {
   });
 
   it("showsErrorWhenApiFailsAndAllowsRetry", async () => {
-    const fetchStub = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ error: "boom" }, { status: 500 }))
-      .mockResolvedValueOnce(Response.json({ name: "Loja Recuperada", currency: "BRL" }));
-    vi.mocked(getApi).mockImplementation(() => createApiClient("http://test", { fetch: fetchStub }));
+    let metaCalls = 0;
+    const fetchStub = stubApiByPath({
+      "GET /api/store/meta": () =>
+        ++metaCalls === 1
+          ? Response.json({ error: "boom" }, { status: 500 })
+          : Response.json({ name: "Loja Recuperada", currency: "BRL" }),
+    });
 
     render(<App />);
 
@@ -45,7 +91,157 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Loja Recuperada" })).toBeInTheDocument();
-    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(metaCalls).toBe(2);
+    expect(fetchStub).toHaveBeenCalledTimes(3);
+  });
+
+  it("anonymousVisitorIsRedirectedToLogin", async () => {
+    stubApiByPath(SIGNED_OUT);
+
+    renderAt("/store");
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "open-commerce" })).toBeInTheDocument();
+    expect(screen.getByText("Entrar no painel")).toBeInTheDocument();
+  });
+
+  it("loginReturnsToRequestedRoute", async () => {
+    stubApiByPath({
+      ...SIGNED_OUT,
+      "POST /api/admin/auth/login": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/verify": () => Response.json(ADMIN),
+    });
+
+    renderAt("/store/products");
+
+    fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    fireEvent.change(await screen.findByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
+  });
+
+  it("pendingTwoFactorEnrollmentRedirectsStoreBackToSetup", async () => {
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        Response.json({ status: "TWO_FACTOR_ENROLLMENT_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/setup": () =>
+        Response.json({
+          secret: "JBSWY3DPEHPK3PXP",
+          otpauthUri: "otpauth://totp/Loja:ana%40loja.com?secret=JBSWY3DPEHPK3PXP&issuer=Loja&algorithm=SHA1&digits=6&period=30",
+          issuer: "Loja",
+          accountEmail: ADMIN.email,
+        }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Ativar verificação em duas etapas (2FA)")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Navegação do mundo Loja" })).not.toBeInTheDocument();
+  });
+
+  it("pendingTwoFactorVerificationRedirectsStoreBackToVerify", async () => {
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Verificação em duas etapas")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Navegação do mundo Loja" })).not.toBeInTheDocument();
+  });
+
+  it("loginFallsBackToHomeWhenReturnPathIsUnsafe", async () => {
+    stubApiByPath({
+      ...SIGNED_OUT,
+      "POST /api/admin/auth/login": () =>
+        Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
+      "POST /api/admin/auth/2fa/verify": () => Response.json(ADMIN),
+    });
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: "//evil.example/x" } }]}>
+        <AdminApp />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(await screen.findByLabelText("E-mail"), { target: { value: "ana@loja.com" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    fireEvent.change(await screen.findByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("redirectsAuthenticatedVisitorAwayFromLogin", async () => {
+    stubApiByPath();
+
+    renderAt("/login");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+  });
+
+  it("userMenuShowsNameRoleAndLogsOut", async () => {
+    stubApiByPath({ "POST /api/admin/auth/logout": () => new Response(null, { status: 204 }) });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it("sessionExpiredEventSendsToLogin", async () => {
+    stubApiByPath();
+
+    renderAt("/store");
+    expect(await screen.findByText("Ana Admin")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByText("Ana Admin")).not.toBeInTheDocument();
+  });
+
+  it("logoutGoesToLoginEvenWhenApiReturns401", async () => {
+    stubApiByPath({
+      "POST /api/admin/auth/logout": () => Response.json({ title: "Unauthorized" }, { status: 401 }),
+    });
+
+    renderAt("/store");
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it("sessionCheckFailureShowsRetryScreen", async () => {
+    let sessionCalls = 0;
+    stubApiByPath({
+      "GET /api/admin/auth/session": () =>
+        ++sessionCalls === 1
+          ? new Response(null, { status: 500 })
+          : Response.json({ status: "AUTHENTICATED", user: ADMIN }),
+    });
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Não foi possível carregar a loja.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    await waitFor(() => expect(sessionCalls).toBe(2));
   });
 
   it("showsStoreActiveAndMercadoLivreDisabledInChannelDropdown", async () => {
@@ -78,7 +274,7 @@ describe("App", () => {
     fireEvent.click(mlOption);
     expect(screen.getByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("main")).getByText("Gerencie catálogo, vendas, conteúdo e operação da sua loja virtual."),
+      within(screen.getByRole("main")).getByText(/Gerencie catálogo, vendas, conteúdo e operação/i),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -86,7 +282,14 @@ describe("App", () => {
     expect(trigger).toHaveFocus();
 
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
-    expect(catalog.getByRole("link", { name: /^Produtos/ })).toHaveAttribute("href", "/store/products");
+    expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveAttribute("href", "/store/products");
+    expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveTextContent("Em breve");
+    const content = within(screen.getByRole("region", { name: "Conteúdo" }));
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).toHaveAttribute("href", "/store/redirects");
+    expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
+    const operations = within(screen.getByRole("region", { name: "Operação" }));
+    expect(operations.getByRole("link", { name: /Auditoria/ })).not.toHaveTextContent("Em breve");
+    expect(operations.getByRole("link", { name: /E-mails enviados/ })).not.toHaveTextContent("Em breve");
   });
 
   it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {
@@ -201,6 +404,30 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
   });
 
+  it("adminOpensTheAuditPage", async () => {
+    stubApiByPath({
+      "GET /api/admin/audit": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+    });
+
+    renderAt("/store/audit");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Auditoria" })).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum registro encontrado.")).toBeInTheDocument();
+  });
+
+  it("userWithoutAuditModuleDoesNotSeeNorOpenTheAuditPage", async () => {
+    const fetchStub = stubApiByPath({}, "MANAGER", ["ORDERS"]);
+
+    renderAt("/store/audit");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).queryByRole("link", { name: /Auditoria/i })).not.toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/audit"),
+    ).toBe(false);
+  });
+
   it("opensAndClosesMobileDrawerWithButtonAndEscape", async () => {
     stubApi(Response.json({ name: "open-commerce", currency: "BRL" }));
 
@@ -220,6 +447,56 @@ describe("App", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).not.toBeInTheDocument();
     expect(openButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("operatorOpeningCouponsUrlLandsOnWorldOverview", async () => {
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+
+    renderAt("/store/coupons");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Cupons" })).not.toBeInTheDocument();
+  });
+
+  it("redirectsRouteRequiresContentModule", async () => {
+    stubApiByPath(
+      { "GET /api/admin/redirects": () => Response.json([]) },
+      "OPERATOR",
+      ["CONTENT"],
+    );
+
+    const { unmount } = renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Redirecionamentos 301" })).toBeInTheDocument();
+    unmount();
+
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/redirects");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Redirecionamentos 301" })).not.toBeInTheDocument();
+  });
+
+  it("operatorNavigationShowsOnlyGrantedModules", async () => {
+    stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+
+    renderAt("/store");
+
+    const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Usuários/i })).not.toBeInTheDocument();
+  });
+
+  it("managerSeesGerenteLabelUsersAndGrantedModulesOnly", async () => {
+    stubApiByPath({}, "MANAGER", ["CATALOG", "ORDERS"]);
+
+    renderAt("/store");
+
+    expect(await screen.findByText("Gerente")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Navegação do mundo Loja" });
+    expect(within(nav).getByRole("link", { name: /Produtos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Pedidos/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Usuários/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 
   it("blocksProtectedRoutesInRouteGuardWhenNotAllowed", () => {

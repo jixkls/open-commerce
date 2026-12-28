@@ -315,7 +315,7 @@ Nenhum registro de histórico pode sumir. Quando o status de um pedido muda, o a
 - **Webhooks:** assinatura validada (Mercado Pago, Melhor Envio), confirmação consultando a API do provedor (inclusive o ML), idempotência pelo id do evento e rotas de webhook fora do desafio anti-bot da Cloudflare.
 - **Idempotência na criação de pedido:** clique duplo ou repetição da requisição não gera dois pedidos.
 - **Autenticação [proposta]:** sessões no servidor (Spring Session JDBC no Postgres) com cookie `HttpOnly`, `Secure` e `SameSite=Lax`, proteção CSRF e cookies separados para admin e cliente. Escolhida em vez de JWT porque o logout e o bloqueio têm efeito imediato e nenhum token fica acessível ao JavaScript. Fronts próprios de lojas devem rodar no mesmo domínio, atrás do mesmo proxy, para que o cookie funcione sem CORS.
-- **Admin:** 2FA (TOTP) obrigatório, papéis (pelo menos dono, administrador e operador), bloqueio progressivo após tentativas de login e **auditoria** de toda ação administrativa.
+- **Admin:** 2FA (TOTP) obrigatório, hierarquia de papéis (`ADMIN > MANAGER > OPERATOR`) com módulos atribuíveis por usuário (`admin_user_module`) e delegação anti-escalação, bloqueio progressivo após tentativas de login e **auditoria** de toda ação administrativa.
 - **Autorização:** checagem de propriedade em todo recurso do cliente (um cliente não acessa o pedido de outro) e segurança por método nos services.
 - **Entrada e saída:** Bean Validation em todos os DTOs. Rich text (descrições, blog) passa por sanitizador de HTML no backend contra XSS armazenado. Uploads são validados e re-encodados (§8.5).
 - **Segredos:** no desenvolvimento ficam no Infisical, com `.env.example` versionado só com os nomes. Tokens de integração gravados no banco (ex.: refresh tokens do ML e do Melhor Envio) são **criptografados** com chave vinda do ambiente. O certificado A1 segue a §8.3.
@@ -436,4 +436,5 @@ Cache (Redis/Valkey), Shopee e TikTok, rota para agentes e crawlers, regras de a
 | 20 | Devolução solicitada fora do sistema; estorno só com comprovante de postagem ou produto recebido | mantenedor |
 | 21 | Escopo do MVP conforme a §14.1: cupom dentro; boleto e NF-e depois | mantenedor |
 | 22 | Sem produtos personalizados ou sob encomenda; importação em massa por planilha depois do MVP | mantenedor |
-| 23 | O último dono ativo não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago, sempre com estorno (o pedido vai para `REFUNDED`, nunca direto para `CANCELED`) | mantenedor |
+| 23 | O último administrador ativo (`ADMIN`) não pode ser desativado nem ter o papel trocado; o frete aparece só no checkout; o admin pode cancelar pedido já pago, sempre com estorno (o pedido vai para `REFUNDED`, nunca direto para `CANCELED`) | mantenedor |
+| 24 | Hierarquia estrita do admin `ADMIN > MANAGER > OPERATOR` (removendo o papel redundante `OWNER`) com módulos atribuíveis por usuário (`admin_user_module`) para `MANAGER` e `OPERATOR`; `ADMIN` tem todos os módulos implicitamente e gerencia qualquer papel; `MANAGER` gerencia apenas `OPERATOR` e não pode conceder módulos que não possui | mantenedor |

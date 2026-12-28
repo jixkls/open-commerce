@@ -6,10 +6,12 @@ import org.opencommerce.shared.config.StoreProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 @WebMvcTest(MetaController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @EnableConfigurationProperties(StoreProperties.class)
 class MetaControllerTest {
 
