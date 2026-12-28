@@ -152,11 +152,14 @@ describe("AuditLogPage", () => {
       ["Todos", ""],
       ["Login no painel", "ADMIN_LOGIN"],
       ["Logout do painel", "ADMIN_LOGOUT"],
+      ["Criação de categoria", "CREATE_CATEGORY"],
+      ["Alteração de categoria", "UPDATE_CATEGORY"],
     ]);
     const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
     expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
       ["Todos", ""],
       ["Usuário do admin", "AdminUser"],
+      ["Categoria", "Category"],
     ]);
   });
 

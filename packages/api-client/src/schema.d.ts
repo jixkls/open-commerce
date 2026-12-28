@@ -116,6 +116,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCategories"];
+        put?: never;
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/categories/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["categoryHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/redirects": {
         parameters: {
             query?: never;
@@ -216,6 +264,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminCategoryResponse: {
+            active: boolean;
+            /** Format: int32 */
+            displayOrder: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            parentId?: string | null;
+            seoDescription?: string | null;
+            seoTitle?: string | null;
+            slug: string;
+            /** Format: int64 */
+            version: number;
+        };
         AdminLoginRequest: {
             /** Format: email */
             email: string;
@@ -275,10 +338,31 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
+        CreateCategoryRequest: {
+            active: boolean;
+            /** Format: int32 */
+            displayOrder: number;
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+        };
         CreateRedirectRequest: {
             active?: boolean;
             sourcePath: string;
             targetPath: string;
+        };
+        EntityRevision: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: string;
+            changes: components["schemas"]["FieldChange"][];
+            /** @enum {string} */
+            kind: "CREATED" | "UPDATED" | "DELETED";
+            /** Format: int64 */
+            revision: number;
         };
         FieldChange: {
             after?: string | null;
@@ -307,6 +391,19 @@ export interface components {
             issuer: string;
             otpauthUri: string;
             secret: string;
+        };
+        UpdateCategoryRequest: {
+            active: boolean;
+            /** Format: int32 */
+            displayOrder: number;
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+            /** Format: int64 */
+            version: number;
         };
         UpdateRedirectRequest: {
             active: boolean;
@@ -480,6 +577,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSessionResponse"];
+                };
+            };
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryResponse"][];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryResponse"];
+                };
+            };
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryResponse"];
+                };
+            };
+        };
+    };
+    categoryHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRevision"][];
                 };
             };
         };
