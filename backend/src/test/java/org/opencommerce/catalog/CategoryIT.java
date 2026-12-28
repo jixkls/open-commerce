@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.catalog.entity.Category;
 import org.opencommerce.catalog.repository.CategoryRepository;
 import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
@@ -69,29 +71,61 @@ class CategoryIT {
         UUID child = create("shirts", root);
         String update = """
                 {"name":"T-shirts","slug":"shirts","displayOrder":2,"active":false,
-                 "seoTitle":"Shop shirts","seoDescription":"Cotton","parentId":"%s"}
+                 "seoTitle":"Shop shirts","seoDescription":"Cotton","parentId":"%s","version":0}
                 """.formatted(root);
-        assertThat(write(child, update)).hasStatusOk();
-        assertThat(write(child, update)).hasStatusOk();
+        assertThat(write(child, update)).hasStatusOk().bodyJson()
+                .extractingPath("$.version").isEqualTo(1);
+        assertThat(write(child, update)).hasStatus(422).bodyJson()
+                .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-conflict");
+        assertThat(write(child, body("shirts", null, 1L))).hasStatusOk().bodyJson().satisfies(json -> {
+            assertThat(json).extractingPath("$.active").isEqualTo(true);
+            assertThat(json).extractingPath("$.version").isEqualTo(2);
+        });
+        assertThat(write(child, body("shirts", null, 2L))).hasStatusOk().bodyJson()
+                .extractingPath("$.version").isEqualTo(2);
         assertThat(mvc.get().uri(URL).with(CATALOG)).hasStatusOk().bodyJson().satisfies(json -> {
-            assertThat(json).extractingPath("$[1].parentId").isEqualTo(root.toString());
-            assertThat(json).extractingPath("$[1].active").isEqualTo(false);
-            assertThat(json).extractingPath("$[1].seoTitle").isEqualTo("Shop shirts");
+            assertThat(json).extractingPath("$[0].version").isEqualTo(0);
+            assertThat(json).extractingPath("$[1].parentId").isNull();
+            assertThat(json).extractingPath("$[1].active").isEqualTo(true);
+            assertThat(json).extractingPath("$[1].seoTitle").isNull();
         });
         assertThat(mvc.get().uri(URL + "/{id}/history", child).with(CATALOG)).hasStatusOk()
                 .bodyJson().satisfies(json -> {
-                    assertThat(json).extractingPath("$.length()").isEqualTo(2);
-                    assertThat(json).extractingPath("$[0].changedBy").isEqualTo(EMAIL);
-                    assertThat(json).extractingPath("$[0].kind").isEqualTo("UPDATED");
-                    assertThat(json).extractingPath("$[0].changes[0].before").isEqualTo("shirts");
-                    assertThat(json).extractingPath("$[0].changes[0].after").isEqualTo("T-shirts");
+                    assertThat(json).extractingPath("$.length()").isEqualTo(3);
+                    assertThat(json).extractingPath("$[1].changedBy").isEqualTo(EMAIL);
+                    assertThat(json).extractingPath("$[1].kind").isEqualTo("UPDATED");
+                    assertThat(json).extractingPath("$[1].changes[0].before").isEqualTo("shirts");
+                    assertThat(json).extractingPath("$[1].changes[0].after").isEqualTo("T-shirts");
                 });
         assertThat(jdbc.sql("SELECT action FROM audit_log WHERE entity_id = :id")
                 .param("id", child).query(String.class).list())
-                .containsExactlyInAnyOrder("CREATE_CATEGORY", "UPDATE_CATEGORY");
-        assertThat(write(child, body("shirts", null))).hasStatusOk().bodyJson()
-                .extractingPath("$.active").isEqualTo(true);
+                .containsExactlyInAnyOrder("CREATE_CATEGORY", "UPDATE_CATEGORY", "UPDATE_CATEGORY");
         assertThat(categories.findById(child).orElseThrow().getParentId()).isNull();
+    }
+
+    @Test
+    void rejectsStaleVersionAndNormalizesBlankSeoFields() {
+        String createWithBlankSeo = """
+                {"name":"Shoes","slug":"shoes","displayOrder":0,"active":true,
+                 "seoTitle":"   ","seoDescription":""}
+                """;
+        assertThat(write(null, createWithBlankSeo)).hasStatus(201).bodyJson().satisfies(json -> {
+            assertThat(json).extractingPath("$.seoTitle").isNull();
+            assertThat(json).extractingPath("$.seoDescription").isNull();
+            assertThat(json).extractingPath("$.version").isEqualTo(0);
+        });
+        UUID id = jdbc.sql("SELECT id FROM category WHERE slug = 'shoes'").query(UUID.class).single();
+
+        assertThat(write(id, body("shoes", null, 0L).replace("\"name\":\"shoes\"", "\"name\":\"Footwear\"")))
+                .hasStatusOk().bodyJson().extractingPath("$.version").isEqualTo(1);
+        assertThat(write(id, body("shoes", null, 0L).replace("\"name\":\"shoes\"", "\"name\":\"Stale\"")))
+                .hasStatus(422).bodyJson()
+                .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-conflict");
+
+        Category stored = categories.findById(id).orElseThrow();
+        assertThat(stored.getName()).isEqualTo("Footwear");
+        assertThat(stored.getSeoTitle()).isNull();
+        assertThat(stored.getSeoDescription()).isNull();
     }
 
     @Test
@@ -99,12 +133,15 @@ class CategoryIT {
         UUID root = create("root", null);
         UUID middle = create("middle", root);
         UUID leaf = create("leaf", middle);
-        assertThat(write(null, body("orphan", UUID.randomUUID()))).hasStatus(404);
-        assertThat(write(root, body("root", UUID.randomUUID()))).hasStatus(404);
-        assertThat(write(root, body("root", root))).hasStatus(422);
-        assertThat(write(root, body("root", leaf))).hasStatus(422).bodyJson()
+        UUID unknown = UUID.randomUUID();
+        assertThat(write(null, body("orphan", unknown))).hasStatus(404);
+        assertThat(write(unknown, body("missing", null, 0L))).hasStatus(404);
+        assertThat(mvc.get().uri(URL + "/{id}/history", unknown).with(CATALOG)).hasStatus(404);
+        assertThat(write(root, body("root", unknown, 0L))).hasStatus(404);
+        assertThat(write(root, body("root", root, 0L))).hasStatus(422);
+        assertThat(write(root, body("root", leaf, 0L))).hasStatus(422).bodyJson()
                 .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-cycle");
-        assertThat(write(leaf, body("leaf", root))).hasStatusOk();
+        assertThat(write(leaf, body("leaf", root, 0L))).hasStatusOk();
         assertThat(categories.findById(leaf).orElseThrow().getParentId()).isEqualTo(root);
     }
 
@@ -114,15 +151,17 @@ class CategoryIT {
         UUID other = create("other", null);
         assertThat(write(null, body("one", other))).hasStatus(422).bodyJson()
                 .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-slug-duplicate");
-        assertThat(write(other, body("one", null))).hasStatus(422);
+        assertThat(write(other, body("one", null, 0L))).hasStatus(422);
         assertThat(write(null, body("Bad slug", null))).hasStatus(400);
         assertThat(write(null, """
                 {"name":"Test","slug":"test","displayOrder":-1,"active":true}
                 """)).hasStatus(400);
+        assertThat(write(other, body("other", null))).hasStatus(400);
     }
 
     @Test
     void requiresLoginCatalogAccessAndCsrf() {
+        UUID existing = create("existing", null);
         assertThat(mvc.get().uri(URL)).hasStatus(401);
         for (AdminRole role : AdminRole.values()) {
             assertThat(mvc.get().uri(URL).with(user(EMAIL).authorities(
@@ -130,7 +169,21 @@ class CategoryIT {
                     new SimpleGrantedAuthority(AdminModule.CATALOG.authority())))).hasStatusOk();
         }
         assertThat(mvc.get().uri(URL).with(user("other"))).hasStatus(403);
-        assertThat(mvc.get().uri(URL + "/{id}/history", UUID.randomUUID()).with(user("other"))).hasStatus(403);
+        assertThat(mvc.get().uri(URL + "/{id}/history", existing).with(user("other"))).hasStatus(403);
+
+        for (AdminRole role : List.of(AdminRole.OPERATOR, AdminRole.MANAGER)) {
+            RequestPostProcessor ordersOnly = user(EMAIL).authorities(
+                    new SimpleGrantedAuthority(role.authority()),
+                    new SimpleGrantedAuthority(AdminModule.ORDERS.authority()));
+            assertThat(mvc.get().uri(URL).with(ordersOnly)).hasStatus(403);
+            assertThat(mvc.get().uri(URL + "/{id}/history", existing).with(ordersOnly)).hasStatus(403);
+            assertThat(mvc.post().uri(URL).with(ordersOnly).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
+                    .contentType(MediaType.APPLICATION_JSON).content(body("denied", null))).hasStatus(403);
+            assertThat(mvc.put().uri(URL + "/{id}", existing).with(ordersOnly).cookie(csrf)
+                    .header("X-XSRF-TOKEN", csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
+                    .content(body("denied", null, 0L))).hasStatus(403);
+        }
+
         assertThat(mvc.post().uri(URL).with(CATALOG).contentType(MediaType.APPLICATION_JSON)
                 .content(body("test", null))).hasStatus(403);
     }
@@ -144,6 +197,12 @@ class CategoryIT {
         return """
                 {"name":"%s","slug":"%s","displayOrder":0,"active":true,"parentId":%s}
                 """.formatted(slug, slug, parentId == null ? "null" : "\"" + parentId + "\"");
+    }
+
+    private String body(String slug, UUID parentId, long version) {
+        return """
+                {"name":"%s","slug":"%s","displayOrder":0,"active":true,"parentId":%s,"version":%d}
+                """.formatted(slug, slug, parentId == null ? "null" : "\"" + parentId + "\"", version);
     }
 
     private MvcTestResult write(UUID id, String body) {

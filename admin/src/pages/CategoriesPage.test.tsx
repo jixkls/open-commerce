@@ -1,28 +1,40 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CategoriesPage } from "./CategoriesPage";
 
-const root = { id: "1", name: "Roupas", slug: "roupas", displayOrder: 0, active: true };
-const child = { ...root, id: "2", parentId: "1", name: "Calças", slug: "calcas" };
+const root = { id: "1", name: "Roupas", slug: "roupas", displayOrder: 0, active: true, version: 0 };
+const child = { ...root, id: "2", parentId: "1", name: "Calças", slug: "calcas", version: 0 };
 
-function stubApi(save: (request: Request) => Promise<Response>) {
+function stubApi(
+  save: (request: Request) => Promise<Response>,
+  items = [child, root],
+  history = [{
+    revision: 1,
+    kind: "CREATED",
+    changedAt: "2026-12-21T10:00:00Z",
+    changedBy: "ana@example.com",
+    changes: [
+      { field: "parentId", before: null, after: "1" },
+      { field: "active", before: "false", after: "true" },
+    ],
+  }],
+) {
   const fetch = vi.fn((request: Request) => {
     if (request.method !== "GET") return save(request);
     if (request.url.endsWith("/history")) {
-      return Promise.resolve(Response.json([{
-        revision: 1, kind: "CREATED", changedAt: "2026-12-21T10:00:00Z", changedBy: "ana@example.com", changes: [],
-      }]));
+      return Promise.resolve(Response.json(history));
     }
-    return Promise.resolve(Response.json([child, root]));
+    return Promise.resolve(Response.json(items));
   });
   vi.stubGlobal("fetch", fetch);
+  return fetch;
 }
 
 describe("CategoriesPage", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("suggests an editable slug and keeps the form open on a duplicate", async () => {
-    const save = vi.fn(async () => Response.json(
+  it("suggests an editable slug, omits version on create and keeps the form open on a duplicate", async () => {
+    const save = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(
       { type: "https://open-commerce.dev/problems/category-slug-duplicate" }, { status: 422 },
     ));
     stubApi(save);
@@ -39,9 +51,11 @@ describe("CategoriesPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Esse slug já está em uso");
     expect(screen.getByLabelText("Nome")).toHaveValue("Calças novas");
     expect(save).toHaveBeenCalledTimes(1);
+    const body = await save.mock.calls[0][0].json();
+    expect(body).not.toHaveProperty("version");
   });
 
-  it("orders the tree, excludes descendants from the parent options and preserves the slug on rename", async () => {
+  it("orders the tree, excludes descendants, formats history and sends version on update", async () => {
     const save = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValue(Response.json(root));
     stubApi(save);
     render(<CategoriesPage />);
@@ -51,6 +65,13 @@ describe("CategoriesPage", () => {
     fireEvent.click(buttons[0]);
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(await screen.findByText("ana@example.com")).toBeInTheDocument();
+    const historyTable = screen.getByRole("table");
+    expect(within(historyTable).getByText("Roupas")).toBeInTheDocument();
+    expect(within(historyTable).queryByText("1")).not.toBeInTheDocument();
+    expect(within(historyTable).getByText("Não")).toBeInTheDocument();
+    expect(within(historyTable).getByText("Sim")).toBeInTheDocument();
+    expect(within(historyTable).queryByText("false")).not.toBeInTheDocument();
+    expect(within(historyTable).queryByText("true")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Vestuário" } });
     fireEvent.click(screen.getByLabelText("Categoria ativa"));
     fireEvent.click(screen.getByRole("button", { name: "Salvar categoria" }));
@@ -58,7 +79,55 @@ describe("CategoriesPage", () => {
     const request = save.mock.calls[0][0];
     expect(request.method).toBe("PUT");
     expect(request.url).toMatch(/\/api\/admin\/categories\/1$/);
-    expect(await request.json()).toMatchObject({ name: "Vestuário", slug: "roupas", active: false });
+    expect(await request.json()).toMatchObject({ name: "Vestuário", slug: "roupas", active: false, version: 0 });
     expect(await screen.findByRole("button", { name: "Nova categoria" })).toBeInTheDocument();
+  });
+
+  it("shows a conflict message when another person updated the category", async () => {
+    const save = vi.fn(async () => Response.json(
+      { type: "https://open-commerce.dev/problems/category-conflict" }, { status: 422 },
+    ));
+    stubApi(save);
+    render(<CategoriesPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Roupas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar categoria" }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Outra pessoa alterou a categoria. Atualize a página antes de editar.");
+  });
+
+  it("filters by name or slug and shows empty states", async () => {
+    stubApi(vi.fn(), [child, root]);
+    const { unmount } = render(<CategoriesPage />);
+
+    const search = await screen.findByLabelText("Buscar categorias");
+    fireEvent.change(search, { target: { value: "calcas" } });
+    expect(screen.getByText("Roupas › Calças")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Roupas" })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "inexistente" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma categoria encontrada.");
+    unmount();
+
+    stubApi(vi.fn(), []);
+    render(<CategoriesPage />);
+    expect(await screen.findByText("Nenhuma categoria cadastrada.")).toBeInTheDocument();
+  });
+
+  it("shows an error on load failure and retries", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(new Response(null, { status: 500 }));
+      return Promise.resolve(Response.json([root]));
+    }));
+    render(<CategoriesPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar as categorias.");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 });
