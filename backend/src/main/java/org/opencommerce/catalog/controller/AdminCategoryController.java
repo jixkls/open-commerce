@@ -4,7 +4,8 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.opencommerce.catalog.dto.AdminCategoryResponse;
-import org.opencommerce.catalog.dto.CategoryRequest;
+import org.opencommerce.catalog.dto.CreateCategoryRequest;
+import org.opencommerce.catalog.dto.UpdateCategoryRequest;
 import org.opencommerce.catalog.service.CategoryService;
 import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.RequireModule;
@@ -41,12 +42,12 @@ public class AdminCategoryController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    AdminCategoryResponse createCategory(@Valid @RequestBody CategoryRequest request) {
+    AdminCategoryResponse createCategory(@Valid @RequestBody CreateCategoryRequest request) {
         return service.create(request);
     }
 
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    AdminCategoryResponse updateCategory(@PathVariable UUID id, @Valid @RequestBody CategoryRequest request) {
+    AdminCategoryResponse updateCategory(@PathVariable UUID id, @Valid @RequestBody UpdateCategoryRequest request) {
         return service.update(id, request);
     }
 

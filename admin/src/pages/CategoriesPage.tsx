@@ -1,6 +1,6 @@
 import type { components } from "@open-commerce/api-client";
 import { CornerDownRight, FolderTree, Pencil, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { EntityHistory } from "../history/EntityHistory";
 import { getApi } from "../lib/api";
@@ -51,6 +51,17 @@ function categoryTree(items: Category[], excludeId?: string) {
   }
   visit("", 0, "");
   return rows;
+}
+
+function formatHistoryValue(
+  field: string,
+  value: string | null | undefined,
+  namesById: ReadonlyMap<string, string>,
+) {
+  if (value == null || value === "") return value;
+  if (field === "parentId") return namesById.get(value) ?? value;
+  if (field === "active") return value === "true" ? "Sim" : value === "false" ? "Não" : value;
+  return value;
 }
 
 async function loadHistory(id: string) {
@@ -178,11 +189,23 @@ function CategoryForm({ items, category, onCancel, onSaved }: CategoryFormProps)
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const parents = categoryTree(items, category?.id);
+  const namesById = useMemo(() => new Map(items.map((item) => [item.id, item.name])), [items]);
+  const loadCategoryHistory = useCallback(async (id: string) => {
+    const revisions = await loadHistory(id);
+    return revisions.map((revision) => ({
+      ...revision,
+      changes: revision.changes.map((change) => ({
+        ...change,
+        before: formatHistoryValue(change.field, change.before, namesById),
+        after: formatHistoryValue(change.field, change.after, namesById),
+      })),
+    }));
+  }, [namesById]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const body: components["schemas"]["CategoryRequest"] = {
+    const payload: components["schemas"]["CreateCategoryRequest"] = {
       name: name.trim(),
       slug: slug ?? slugFromName(name),
       parentId: form.get("parentId")?.toString() || undefined,
@@ -196,8 +219,11 @@ function CategoryForm({ items, category, onCancel, onSaved }: CategoryFormProps)
     try {
       const api = getApi();
       const result = category
-        ? await api.PUT("/api/admin/categories/{id}", { params: { path: { id: category.id } }, body })
-        : await api.POST("/api/admin/categories", { body });
+        ? await api.PUT("/api/admin/categories/{id}", {
+          params: { path: { id: category.id } },
+          body: { ...payload, version: category.version },
+        })
+        : await api.POST("/api/admin/categories", { body: payload });
       if (result.data) {
         onSaved();
         return;
@@ -257,7 +283,7 @@ function CategoryForm({ items, category, onCancel, onSaved }: CategoryFormProps)
       </form>
       {category && (
         <div className={PANEL + " wrap-anywhere"}>
-          <EntityHistory id={category.id} load={loadHistory} fieldLabels={FIELDS} />
+          <EntityHistory id={category.id} load={loadCategoryHistory} fieldLabels={FIELDS} />
         </div>
       )}
     </div>

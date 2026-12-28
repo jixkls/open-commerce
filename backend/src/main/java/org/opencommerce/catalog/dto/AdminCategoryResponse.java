@@ -12,5 +12,6 @@ public record AdminCategoryResponse(
         @Schema(requiredMode = RequiredMode.REQUIRED) int displayOrder,
         @Schema(types = {"string", "null"}) String seoTitle,
         @Schema(types = {"string", "null"}) String seoDescription,
-        @Schema(requiredMode = RequiredMode.REQUIRED) boolean active) {
+        @Schema(requiredMode = RequiredMode.REQUIRED) boolean active,
+        @Schema(requiredMode = RequiredMode.REQUIRED) long version) {
 }

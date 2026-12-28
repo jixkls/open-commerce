@@ -276,6 +276,8 @@ export interface components {
             seoDescription?: string | null;
             seoTitle?: string | null;
             slug: string;
+            /** Format: int64 */
+            version: number;
         };
         AdminLoginRequest: {
             /** Format: email */
@@ -336,7 +338,7 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        CategoryRequest: {
+        CreateCategoryRequest: {
             active: boolean;
             /** Format: int32 */
             displayOrder: number;
@@ -389,6 +391,19 @@ export interface components {
             issuer: string;
             otpauthUri: string;
             secret: string;
+        };
+        UpdateCategoryRequest: {
+            active: boolean;
+            /** Format: int32 */
+            displayOrder: number;
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+            /** Format: int64 */
+            version: number;
         };
         UpdateRedirectRequest: {
             active: boolean;
@@ -595,7 +610,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryRequest"];
+                "application/json": components["schemas"]["CreateCategoryRequest"];
             };
         };
         responses: {
@@ -621,7 +636,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryRequest"];
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
             };
         };
         responses: {

@@ -6,7 +6,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.opencommerce.catalog.dto.AdminCategoryResponse;
-import org.opencommerce.catalog.dto.CategoryRequest;
+import org.opencommerce.catalog.dto.CreateCategoryRequest;
+import org.opencommerce.catalog.dto.UpdateCategoryRequest;
 import org.opencommerce.catalog.entity.Category;
 import org.opencommerce.catalog.mapper.CategoryMapper;
 import org.opencommerce.catalog.repository.CategoryRepository;
@@ -48,20 +49,25 @@ public class CategoryService {
     }
 
     @Transactional
-    public AdminCategoryResponse create(CategoryRequest request) {
+    public AdminCategoryResponse create(CreateCategoryRequest request) {
         if (request.parentId() != null) {
             findById(request.parentId());
         }
-        return save(new Category(), request, null);
+        return save(new Category(), request.parentId(), request.name(), request.slug(), request.displayOrder(),
+                request.seoTitle(), request.seoDescription(), request.active(), null);
     }
 
     @Transactional
-    public AdminCategoryResponse update(UUID id, CategoryRequest request) {
+    public AdminCategoryResponse update(UUID id, UpdateCategoryRequest request) {
         Category category = findById(id);
+        if (!request.version().equals(category.getVersion())) {
+            throw new BusinessException("category-conflict", "The category changed. Reload and try again");
+        }
         if (request.parentId() != null && !request.parentId().equals(category.getParentId())) {
             validateMove(id, request.parentId());
         }
-        return save(category, request, mapper.snapshot(category));
+        return save(category, request.parentId(), request.name(), request.slug(), request.displayOrder(),
+                request.seoTitle(), request.seoDescription(), request.active(), mapper.snapshot(category));
     }
 
     private void validateMove(UUID id, UUID parentId) {
@@ -80,9 +86,9 @@ public class CategoryService {
         }
     }
 
-    private AdminCategoryResponse save(Category category, CategoryRequest request, Map<String, Object> before) {
-        category.update(request.parentId(), request.name(), request.slug(), request.displayOrder(),
-                request.seoTitle(), request.seoDescription(), request.active());
+    private AdminCategoryResponse save(Category category, UUID parentId, String name, String slug, int displayOrder,
+            String seoTitle, String seoDescription, boolean active, Map<String, Object> before) {
+        category.update(parentId, name, slug, displayOrder, seoTitle, seoDescription, active);
         Map<String, Object> after = mapper.snapshot(category);
         if (after.equals(before)) {
             return mapper.toResponse(category);
@@ -90,8 +96,7 @@ public class CategoryService {
         try {
             repository.saveAndFlush(category);
         } catch (DataIntegrityViolationException ex) {
-            if (ex.getCause() instanceof ConstraintViolationException violation
-                    && "category_slug_uk".equals(violation.getConstraintName())) {
+            if (isSlugUniqueViolation(ex)) {
                 throw new BusinessException("category-slug-duplicate", "This category slug is already in use");
             }
             throw ex;
@@ -101,6 +106,16 @@ public class CategoryService {
         auditLog.record(before == null ? "CREATE_CATEGORY" : "UPDATE_CATEGORY", "Category",
                 category.getId(), before, after);
         return mapper.toResponse(category);
+    }
+
+    private static boolean isSlugUniqueViolation(Throwable ex) {
+        for (Throwable current = ex; current != null; current = current.getCause()) {
+            if (current instanceof ConstraintViolationException violation
+                    && "category_slug_uk".equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Category findById(UUID id) {

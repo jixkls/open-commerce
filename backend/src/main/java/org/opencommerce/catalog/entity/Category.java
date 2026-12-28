@@ -37,9 +37,17 @@ public class Category extends BaseEntity {
         this.name = name.strip();
         this.slug = slug;
         this.displayOrder = displayOrder;
-        this.seoTitle = seoTitle;
-        this.seoDescription = seoDescription;
+        this.seoTitle = blankToNull(seoTitle);
+        this.seoDescription = blankToNull(seoDescription);
         this.active = active;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String stripped = value.strip();
+        return stripped.isEmpty() ? null : stripped;
     }
 
     public UUID getParentId() {
