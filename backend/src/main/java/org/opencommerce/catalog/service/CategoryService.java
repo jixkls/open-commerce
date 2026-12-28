@@ -63,11 +63,15 @@ public class CategoryService {
         if (!request.version().equals(category.getVersion())) {
             throw new BusinessException("category-conflict", "The category changed. Reload and try again");
         }
-        if (request.parentId() != null && !request.parentId().equals(category.getParentId())) {
-            validateMove(id, request.parentId());
+        try {
+            if (request.parentId() != null && !request.parentId().equals(category.getParentId())) {
+                validateMove(id, request.parentId());
+            }
+            return save(category, request.parentId(), request.name(), request.slug(), request.displayOrder(),
+                    request.seoTitle(), request.seoDescription(), request.active(), mapper.snapshot(category));
+        } catch (OptimisticLockingFailureException ex) {
+            throw new BusinessException("category-conflict", "The category changed. Reload and try again");
         }
-        return save(category, request.parentId(), request.name(), request.slug(), request.displayOrder(),
-                request.seoTitle(), request.seoDescription(), request.active(), mapper.snapshot(category));
     }
 
     private void validateMove(UUID id, UUID parentId) {
@@ -100,8 +104,6 @@ public class CategoryService {
                 throw new BusinessException("category-slug-duplicate", "This category slug is already in use");
             }
             throw ex;
-        } catch (OptimisticLockingFailureException ex) {
-            throw new BusinessException("category-conflict", "The category changed. Reload and try again");
         }
         auditLog.record(before == null ? "CREATE_CATEGORY" : "UPDATE_CATEGORY", "Category",
                 category.getId(), before, after);

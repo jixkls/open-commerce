@@ -163,14 +163,34 @@ class CategoryServiceTest {
     }
 
     @Test
-    void saveTranslatesOptimisticLockingFailureToConflict() {
+    void updateTranslatesOptimisticLockingFailureDuringMoveValidationToConflict() {
+        UUID id = UUID.randomUUID();
+        UUID newParentId = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(Optional.of(category(id, null, "Root", "root", 0L)));
+        when(repository.findAllByOrderByIdAsc()).thenThrow(new OptimisticLockingFailureException("concurrent update"));
+
+        assertThatThrownBy(() -> service.update(id, new UpdateCategoryRequest(
+                newParentId, "Root", "root", 0, null, null, true, 0L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("category-conflict");
+
+        verify(repository, never()).saveAndFlush(any());
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateTranslatesOptimisticLockingFailureOnFlushToConflict() {
+        UUID id = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(Optional.of(category(id, null, "Root", "root", 0L)));
         when(repository.saveAndFlush(any(Category.class)))
                 .thenThrow(new OptimisticLockingFailureException("concurrent update"));
 
-        assertThatThrownBy(() -> service.create(new CreateCategoryRequest(
-                null, "Race", "race", 0, null, null, true)))
+        assertThatThrownBy(() -> service.update(id, new UpdateCategoryRequest(
+                null, "Renamed", "root", 0, null, null, true, 0L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("category-conflict");
+
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
     }
 
     private static Category category(UUID id, UUID parentId, String name, String slug, long version) {

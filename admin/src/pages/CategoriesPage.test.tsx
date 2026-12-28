@@ -83,18 +83,41 @@ describe("CategoriesPage", () => {
     expect(await screen.findByRole("button", { name: "Nova categoria" })).toBeInTheDocument();
   });
 
-  it("shows a conflict message when another person updated the category", async () => {
-    const save = vi.fn(async () => Response.json(
-      { type: "https://open-commerce.dev/problems/category-conflict" }, { status: 422 },
-    ));
-    stubApi(save);
+  it("shows a conflict message and reloads on cancel so the next edit uses the latest version", async () => {
+    let listCalls = 0;
+    const save = vi.fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json(
+        { type: "https://open-commerce.dev/problems/category-conflict" }, { status: 422 },
+      ))
+      .mockResolvedValueOnce(Response.json({ ...root, version: 2 }));
+    vi.stubGlobal("fetch", vi.fn((request: Request) => {
+      if (request.method !== "GET") return save(request);
+      if (request.url.endsWith("/history")) return Promise.resolve(Response.json([]));
+      listCalls += 1;
+      const version = listCalls === 1 ? 0 : 1;
+      return Promise.resolve(Response.json([{ ...root, version }]));
+    }));
     render(<CategoriesPage />);
 
+    // Cancelling without a conflict does not trigger an extra reload.
     fireEvent.click(await screen.findByRole("button", { name: "Editar Roupas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
+    expect(listCalls).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar Roupas" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar categoria" }));
 
     expect(await screen.findByRole("alert"))
       .toHaveTextContent("Outra pessoa alterou a categoria. Atualize a página antes de editar.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Roupas" }));
+    expect(listCalls).toBe(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar categoria" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(await save.mock.calls[1][0].json()).toMatchObject({ version: 1 });
   });
 
   it("filters by name or slug and shows empty states", async () => {
@@ -129,5 +152,51 @@ describe("CategoriesPage", () => {
 
     expect(await screen.findByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
     expect(calls).toBe(2);
+  });
+
+  it("restores an automatic slug and updates the Google preview live", async () => {
+    stubApi(vi.fn());
+    render(<CategoriesPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nova categoria" }));
+    expect(screen.getByText("Automático")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Tênis de Corrida" } });
+    const slug = screen.getByLabelText(/Slug/);
+    expect(slug).toHaveValue("tenis-de-corrida");
+
+    const preview = screen.getByLabelText("Prévia no Google");
+    expect(within(preview).getByText("Tênis de Corrida")).toBeInTheDocument();
+    expect(within(preview).getByText("sualoja.com.br › categoria › tenis-de-corrida")).toBeInTheDocument();
+
+    fireEvent.change(slug, { target: { value: "corrida" } });
+    fireEvent.change(screen.getByLabelText("Título SEO"), { target: { value: "Tênis para correr leve" } });
+    fireEvent.change(screen.getByLabelText("Descrição SEO"), { target: { value: "Modelos com amortecimento." } });
+    expect(within(preview).getByText("Tênis para correr leve")).toBeInTheDocument();
+    expect(within(preview).getByText("Modelos com amortecimento.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar do nome" }));
+    expect(slug).toHaveValue("tenis-de-corrida");
+    expect(screen.getByText("Automático")).toBeInTheDocument();
+  });
+
+  it("filters categories by active status", async () => {
+    const inactive = { ...root, id: "3", name: "Outlet", slug: "outlet", active: false };
+    stubApi(vi.fn(), [child, root, inactive]);
+    render(<CategoriesPage />);
+
+    expect(await screen.findByText("2 de 3 ativas")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Inativas" }));
+    expect(screen.getByRole("button", { name: "Editar Outlet" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Roupas" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ativas" }));
+    expect(screen.getByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Outlet" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Todas" }));
+    expect(screen.getByRole("button", { name: "Editar Outlet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
   });
 });

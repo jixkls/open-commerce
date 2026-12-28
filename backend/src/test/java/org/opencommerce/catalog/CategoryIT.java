@@ -1,12 +1,20 @@
 package org.opencommerce.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -143,6 +152,69 @@ class CategoryIT {
                 .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-cycle");
         assertThat(write(leaf, body("leaf", root, 0L))).hasStatusOk();
         assertThat(categories.findById(leaf).orElseThrow().getParentId()).isEqualTo(root);
+    }
+
+    @Test
+    void concurrentOppositeMovesPreventCycle() throws Exception {
+        UUID first = create("first", null);
+        UUID second = create("second", null);
+
+        List<Callable<MvcTestResult>> requests = List.of(
+                () -> write(first, body("first", second, 0L)),
+                () -> write(second, body("second", first, 0L)));
+        CountDownLatch ready = new CountDownLatch(requests.size());
+        CountDownLatch start = new CountDownLatch(1);
+        List<MvcTestResult> results = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests.size())) {
+            List<Future<MvcTestResult>> futures = requests.stream().map(request -> pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return request.call();
+            })).toList();
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<MvcTestResult> future : futures) {
+                results.add(future.get(10, TimeUnit.SECONDS));
+            }
+        }
+
+        assertThat(results).extracting(result -> result.getResponse().getStatus())
+                .containsExactlyInAnyOrder(200, 422);
+        MvcTestResult rejected = results.stream()
+                .filter(result -> result.getResponse().getStatus() == 422)
+                .findFirst().orElseThrow();
+        assertThat(rejected).bodyJson()
+                .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/category-cycle");
+
+        UUID firstParent = categories.findById(first).orElseThrow().getParentId();
+        UUID secondParent = categories.findById(second).orElseThrow().getParentId();
+        assertThat(
+                (second.equals(firstParent) && secondParent == null)
+                        || (first.equals(secondParent) && firstParent == null))
+                .as("expected exactly one move to succeed without creating a cycle")
+                .isTrue();
+    }
+
+    @Test
+    void forbidsModifyingOrTruncatingCategoryAud() {
+        UUID id = create("audited", null);
+        assertThat(jdbc.sql("SELECT count(*) FROM category_aud WHERE id = :id").param("id", id)
+                .query(Long.class).single()).isEqualTo(1L);
+
+        assertThatThrownBy(() -> jdbc.sql("UPDATE category_aud SET name = 'tampered' WHERE id = :id")
+                .param("id", id).update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM category_aud WHERE id = :id")
+                .param("id", id).update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("TRUNCATE category_aud").update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM category_aud WHERE id = :id").param("id", id)
+                .query(Long.class).single()).isEqualTo(1L);
     }
 
     @Test

@@ -15,6 +15,8 @@ CREATE TABLE category (
     CONSTRAINT category_display_order_ck CHECK (display_order >= 0)
 );
 
+CREATE INDEX category_parent_id_idx ON category (parent_id);
+
 CREATE TABLE category_aud (
     id              uuid NOT NULL,
     rev             bigint NOT NULL REFERENCES audit_revision (id) ON DELETE RESTRICT,
