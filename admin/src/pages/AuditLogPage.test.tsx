@@ -152,11 +152,14 @@ describe("AuditLogPage", () => {
       ["Todos", ""],
       ["Login no painel", "ADMIN_LOGIN"],
       ["Logout do painel", "ADMIN_LOGOUT"],
+      ["Reenvio de e-mail", "RESEND_EMAIL"],
+      ["Envio de e-mail de teste", "SEND_TEST_EMAIL"],
     ]);
     const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
     expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
       ["Todos", ""],
       ["Usuário do admin", "AdminUser"],
+      ["E-mail enviado", "EmailLog"],
     ]);
   });
 

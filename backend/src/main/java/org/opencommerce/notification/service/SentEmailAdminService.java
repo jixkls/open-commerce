@@ -1,6 +1,9 @@
 package org.opencommerce.notification.service;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import org.opencommerce.identity.AdminAuditLog;
 import org.opencommerce.notification.EmailService;
 import org.opencommerce.notification.dto.EmailLogPage;
 import org.opencommerce.notification.dto.EmailLogView;
@@ -14,26 +17,37 @@ import org.opencommerce.shared.error.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Admin operations over the e-mail log. Resending and testing are not transactional on purpose:
  * {@link EmailService} commits each log write on its own and calls the provider outside of a transaction.
+ * The audit entry is therefore written after the send, in a short transaction of its own.
  */
 @Service
 public class SentEmailAdminService {
+
+    static final String EMAIL_LOG_ENTITY = "EmailLog";
+    static final String RESEND_EMAIL = "RESEND_EMAIL";
+    static final String SEND_TEST_EMAIL = "SEND_TEST_EMAIL";
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final EmailLogRepository emailLogRepository;
     private final EmailLogMapper emailLogMapper;
     private final EmailService emailService;
+    private final AdminAuditLog adminAuditLog;
+    private final TransactionTemplate transactionTemplate;
 
     public SentEmailAdminService(EmailLogRepository emailLogRepository, EmailLogMapper emailLogMapper,
-            EmailService emailService) {
+            EmailService emailService, AdminAuditLog adminAuditLog, PlatformTransactionManager transactionManager) {
         this.emailLogRepository = emailLogRepository;
         this.emailLogMapper = emailLogMapper;
         this.emailService = emailService;
+        this.adminAuditLog = adminAuditLog;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional(readOnly = true)
@@ -54,12 +68,27 @@ public class SentEmailAdminService {
         String baseKey = ResendKeys.baseKeyOf(original.getIdempotencyKey());
         long existingResendCount = emailLogRepository
                 .countByIdempotencyKeyStartingWith(ResendKeys.resendKeyPrefix(baseKey));
-        return sendRecordingFailure(original.getTemplate(), original.getRecipient(),
+        EmailLogView resent = sendRecordingFailure(original.getTemplate(), original.getRecipient(),
                 ResendKeys.resendKey(baseKey, existingResendCount));
+        audit(RESEND_EMAIL, resent, Map.of("resendOf", emailLogId.toString()));
+        return resent;
     }
 
     public EmailLogView sendTest(String recipient) {
-        return sendRecordingFailure(TestEmailComposer.TEMPLATE, recipient.strip(), "test:" + UUID.randomUUID());
+        EmailLogView sent = sendRecordingFailure(TestEmailComposer.TEMPLATE, recipient.strip(),
+                "test:" + UUID.randomUUID());
+        audit(SEND_TEST_EMAIL, sent, Map.of());
+        return sent;
+    }
+
+    /** The error message is left out: audit_log is append-only and provider errors may carry sensitive data. */
+    private void audit(String action, EmailLogView emailLog, Map<String, String> details) {
+        Map<String, String> after = new HashMap<>(details);
+        after.put("template", emailLog.template());
+        after.put("recipient", emailLog.recipient());
+        after.put("status", emailLog.status().name());
+        transactionTemplate.executeWithoutResult(
+                status -> adminAuditLog.record(action, EMAIL_LOG_ENTITY, emailLog.id(), null, after));
     }
 
     /** A retryable failure is already stored as FAILED; return that record instead of an error. */

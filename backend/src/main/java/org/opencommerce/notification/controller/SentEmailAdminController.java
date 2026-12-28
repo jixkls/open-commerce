@@ -2,11 +2,15 @@ package org.opencommerce.notification.controller;
 
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.RequireModule;
 import org.opencommerce.notification.dto.EmailLogPage;
 import org.opencommerce.notification.dto.EmailLogView;
 import org.opencommerce.notification.dto.EmailStatus;
 import org.opencommerce.notification.dto.TestEmailRequest;
 import org.opencommerce.notification.service.SentEmailAdminService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,8 +22,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@ConditionalOnWebApplication(type = Type.SERVLET)
 @RestController
 @RequestMapping("/api/admin/emails")
+@RequireModule(AdminModule.EMAILS)
 public class SentEmailAdminController {
 
     private final SentEmailAdminService sentEmailAdminService;
