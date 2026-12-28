@@ -1,19 +1,19 @@
 package org.opencommerce.catalog.service;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.hibernate.exception.ConstraintViolationException;
 import org.opencommerce.catalog.dto.AdminCategoryResponse;
 import org.opencommerce.catalog.dto.CreateCategoryRequest;
 import org.opencommerce.catalog.dto.UpdateCategoryRequest;
 import org.opencommerce.catalog.entity.Category;
+import org.opencommerce.catalog.helper.CategoryHierarchyHelper;
 import org.opencommerce.catalog.mapper.CategoryMapper;
 import org.opencommerce.catalog.repository.CategoryRepository;
 import org.opencommerce.identity.AdminAuditLog;
 import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.NotFoundException;
+import org.opencommerce.shared.persistence.ConstraintViolationHelper;
 import org.opencommerce.shared.persistence.EntityHistoryReader;
 import org.opencommerce.shared.persistence.EntityRevision;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -65,28 +65,13 @@ public class CategoryService {
         }
         try {
             if (request.parentId() != null && !request.parentId().equals(category.getParentId())) {
-                validateMove(id, request.parentId());
+                // Lock in a stable order so two concurrent moves cannot create a cycle together.
+                CategoryHierarchyHelper.validateMove(id, request.parentId(), repository.findAllForUpdateByOrderByIdAsc());
             }
             return save(category, request.parentId(), request.name(), request.slug(), request.displayOrder(),
                     request.seoTitle(), request.seoDescription(), request.active(), mapper.snapshot(category));
         } catch (OptimisticLockingFailureException ex) {
             throw new BusinessException("category-conflict", "The category changed. Reload and try again");
-        }
-    }
-
-    private void validateMove(UUID id, UUID parentId) {
-        // Lock in a stable order so two concurrent moves cannot create a cycle together.
-        Map<UUID, UUID> parents = new HashMap<>();
-        for (Category category : repository.findAllByOrderByIdAsc()) {
-            parents.put(category.getId(), category.getParentId());
-        }
-        if (!parents.containsKey(parentId)) {
-            throw new NotFoundException("category-not-found", "Category not found");
-        }
-        for (UUID ancestor = parentId; ancestor != null; ancestor = parents.get(ancestor)) {
-            if (id.equals(ancestor)) {
-                throw new BusinessException("category-cycle", "A category cannot be its own ancestor");
-            }
         }
     }
 
@@ -100,7 +85,7 @@ public class CategoryService {
         try {
             repository.saveAndFlush(category);
         } catch (DataIntegrityViolationException ex) {
-            if (isSlugUniqueViolation(ex)) {
+            if (ConstraintViolationHelper.hasConstraintViolation(ex, "category_slug_uk")) {
                 throw new BusinessException("category-slug-duplicate", "This category slug is already in use");
             }
             throw ex;
@@ -108,16 +93,6 @@ public class CategoryService {
         auditLog.record(before == null ? "CREATE_CATEGORY" : "UPDATE_CATEGORY", "Category",
                 category.getId(), before, after);
         return mapper.toResponse(category);
-    }
-
-    private static boolean isSlugUniqueViolation(Throwable ex) {
-        for (Throwable current = ex; current != null; current = current.getCause()) {
-            if (current instanceof ConstraintViolationException violation
-                    && "category_slug_uk".equals(violation.getConstraintName())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private Category findById(UUID id) {

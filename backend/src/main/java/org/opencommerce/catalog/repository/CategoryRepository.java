@@ -12,5 +12,5 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     List<Category> findAllByOrderByDisplayOrderAscNameAsc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<Category> findAllByOrderByIdAsc();
+    List<Category> findAllForUpdateByOrderByIdAsc();
 }

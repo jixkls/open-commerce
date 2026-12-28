@@ -91,7 +91,7 @@ class CategoryServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("category-conflict");
 
-        verify(repository, never()).findAllByOrderByIdAsc();
+        verify(repository, never()).findAllForUpdateByOrderByIdAsc();
         verify(repository, never()).saveAndFlush(any());
         verify(auditLog, never()).record(any(), any(), any(), any(), any());
     }
@@ -121,7 +121,7 @@ class CategoryServiceTest {
         Category leaf = category(leafId, middleId, "Leaf", "leaf", 0L);
 
         when(repository.findById(rootId)).thenReturn(Optional.of(root));
-        when(repository.findAllByOrderByIdAsc()).thenReturn(List.of(root, middle, leaf));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(root, middle, leaf));
 
         assertThatThrownBy(() -> service.update(rootId, new UpdateCategoryRequest(
                 rootId, "Root", "root", 0, null, null, true, 0L)))
@@ -167,7 +167,7 @@ class CategoryServiceTest {
         UUID id = UUID.randomUUID();
         UUID newParentId = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.of(category(id, null, "Root", "root", 0L)));
-        when(repository.findAllByOrderByIdAsc()).thenThrow(new OptimisticLockingFailureException("concurrent update"));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenThrow(new OptimisticLockingFailureException("concurrent update"));
 
         assertThatThrownBy(() -> service.update(id, new UpdateCategoryRequest(
                 newParentId, "Root", "root", 0, null, null, true, 0L)))
