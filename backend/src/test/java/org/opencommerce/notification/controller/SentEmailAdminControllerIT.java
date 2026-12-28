@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -14,12 +16,18 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.AdminRole;
+import org.opencommerce.identity.AdminUserFixtures;
+import org.opencommerce.identity.entity.AdminUser;
+import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.notification.dto.EmailStatus;
 import org.opencommerce.notification.entity.EmailLog;
 import org.opencommerce.notification.error.EmailDeliveryException;
@@ -32,8 +40,12 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.containers.GenericContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,6 +54,10 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class SentEmailAdminControllerIT {
+
+    private static final String ADMIN_EMAIL = "emails-admin@example.com";
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
     @Autowired
     MockMvcTester mockMvc;
@@ -55,18 +71,29 @@ class SentEmailAdminControllerIT {
     @Autowired
     JsonMapper jsonMapper;
 
+    @Autowired
+    AdminUserRepository adminUserRepository;
+
+    @Autowired
+    JdbcClient jdbc;
+
     @MockitoSpyBean
     EmailSender emailSender;
+
+    AdminUser admin;
 
     @BeforeEach
     void clean() {
         emailLogRepository.deleteAll();
+        admin = AdminUserFixtures.ensure(adminUserRepository,
+                new AdminUser("Emails Admin", ADMIN_EMAIL, "hash", AdminRole.ADMIN));
     }
 
     @AfterEach
     void tearDown() {
         Mockito.reset(emailSender);
         emailLogRepository.deleteAll();
+        AdminUserFixtures.deleteWithoutAuditTrail(jdbc);
     }
 
     @Test
@@ -91,11 +118,12 @@ class SentEmailAdminControllerIT {
 
     @Test
     void testEmailWithInvalidRecipientReturns400() {
-        assertThat(mockMvc.post().uri("/api/admin/emails/test").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"recipient\":\"not-an-email\"}")).hasStatus(400);
-        assertThat(mockMvc.post().uri("/api/admin/emails/test").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"recipient\":\"\"}")).hasStatus(400);
+        long auditEntriesBefore = auditEntryCount();
+
+        assertThat(exchangeTest("{\"recipient\":\"not-an-email\"}")).hasStatus(400);
+        assertThat(exchangeTest("{\"recipient\":\"\"}")).hasStatus(400);
         assertThat(emailLogRepository.count()).isZero();
+        assertThat(auditEntryCount()).isEqualTo(auditEntriesBefore);
     }
 
     @Test
@@ -133,7 +161,7 @@ class SentEmailAdminControllerIT {
 
     @Test
     void resendUnknownIdReturns404() {
-        assertThat(mockMvc.post().uri("/api/admin/emails/" + UUID.randomUUID() + "/resend")).hasStatus(404);
+        assertThat(exchangeResend(UUID.randomUUID().toString())).hasStatus(404);
     }
 
     @Test
@@ -189,6 +217,123 @@ class SentEmailAdminControllerIT {
         assertThat(beyondEnd.path("totalElements").asLong()).isEqualTo(1);
     }
 
+    @Test
+    void listWithoutSessionReturns401() {
+        assertThat(mockMvc.get().uri("/api/admin/emails")).hasStatus(401);
+    }
+
+    @Test
+    void operatorWithoutEmailsModuleGets403() {
+        RequestPostProcessor operator = user("emails-operator@example.com").authorities(
+                new SimpleGrantedAuthority(AdminRole.OPERATOR.authority()));
+        String csrfToken = csrfToken();
+
+        assertThat(mockMvc.get().uri("/api/admin/emails").with(operator)).hasStatus(403);
+        assertThat(mockMvc.post().uri("/api/admin/emails/" + UUID.randomUUID() + "/resend")
+                .with(operator)
+                .cookie(new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken))
+                .hasStatus(403);
+    }
+
+    @Test
+    void resendWritesAuditEntry() throws Exception {
+        String recipient = uniqueRecipient();
+        String originalId = postTest(recipient).path("id").asString();
+
+        String resentId = postResend(originalId).path("id").asString();
+
+        Map<String, Object> row = auditEntry(resentId);
+        assertThat(row)
+                .containsEntry("admin_user_id", admin.getId())
+                .containsEntry("action", "RESEND_EMAIL")
+                .containsEntry("entity_type", "EmailLog")
+                .containsEntry("before_state", null);
+        assertThat(jsonMapper.readTree((String) row.get("after_state"))).isEqualTo(jsonMapper.valueToTree(
+                Map.of("template", "TEST", "recipient", recipient, "status", "SENT", "resendOf", originalId)));
+    }
+
+    @Test
+    void testEmailWritesAuditEntry() throws Exception {
+        String recipient = uniqueRecipient();
+
+        String createdId = postTest(recipient).path("id").asString();
+
+        Map<String, Object> row = auditEntry(createdId);
+        assertThat(row)
+                .containsEntry("admin_user_id", admin.getId())
+                .containsEntry("action", "SEND_TEST_EMAIL")
+                .containsEntry("entity_type", "EmailLog")
+                .containsEntry("before_state", null);
+        assertThat(jsonMapper.readTree((String) row.get("after_state"))).isEqualTo(jsonMapper.valueToTree(
+                Map.of("template", "TEST", "recipient", recipient, "status", "SENT")));
+    }
+
+    @Test
+    void retryableFailureIsAuditedAsFailedWithoutErrorMessage() throws Exception {
+        String recipient = uniqueRecipient();
+        doThrow(new EmailDeliveryException("provider unavailable", true, null))
+                .when(emailSender).send(any(OutgoingEmail.class));
+
+        JsonNode created = postTest(recipient);
+
+        assertThat(created.path("status").asString()).isEqualTo("FAILED");
+        Map<String, Object> row = auditEntry(created.path("id").asString());
+        assertThat(jsonMapper.readTree((String) row.get("after_state"))).isEqualTo(jsonMapper.valueToTree(
+                Map.of("template", "TEST", "recipient", recipient, "status", "FAILED")));
+    }
+
+    @Test
+    void unknownResendIdWritesNoAuditEntry() {
+        long auditEntriesBefore = auditEntryCount();
+
+        assertThat(exchangeResend(UUID.randomUUID().toString())).hasStatus(404);
+
+        assertThat(auditEntryCount()).isEqualTo(auditEntriesBefore);
+    }
+
+    private RequestPostProcessor emailsAdmin() {
+        return user(ADMIN_EMAIL).authorities(
+                new SimpleGrantedAuthority(AdminRole.ADMIN.authority()),
+                new SimpleGrantedAuthority(AdminModule.EMAILS.authority()));
+    }
+
+    private String csrfToken() {
+        return mockMvc.get().uri("/api/admin/auth/session").exchange().getResponse().getCookie(CSRF_COOKIE).getValue();
+    }
+
+    private MvcTestResult exchangeTest(String body) {
+        String csrfToken = csrfToken();
+        return mockMvc.post().uri("/api/admin/emails/test")
+                .with(emailsAdmin())
+                .cookie(new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private MvcTestResult exchangeResend(String emailLogId) {
+        String csrfToken = csrfToken();
+        return mockMvc.post().uri("/api/admin/emails/" + emailLogId + "/resend")
+                .with(emailsAdmin())
+                .cookie(new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
+                .exchange();
+    }
+
+    private Map<String, Object> auditEntry(String entityId) {
+        return jdbc.sql("""
+                        SELECT admin_user_id, action, entity_type, before_state::text AS before_state,
+                               after_state::text AS after_state
+                        FROM audit_log WHERE entity_id = :id
+                        """)
+                .param("id", UUID.fromString(entityId))
+                .query()
+                .singleRow();
+    }
+
+    private long auditEntryCount() {
+        return jdbc.sql("SELECT count(*) FROM audit_log").query(Long.class).single();
+    }
+
     private EmailLog sentLog(String recipient) {
         EmailLog emailLog = new EmailLog(recipient, "TEST", "test:" + UUID.randomUUID());
         emailLog.markSent(null);
@@ -200,20 +345,19 @@ class SentEmailAdminControllerIT {
     }
 
     private JsonNode postTest(String recipient) throws Exception {
-        var result = mockMvc.post().uri("/api/admin/emails/test").contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(java.util.Map.of("recipient", recipient))).exchange();
+        MvcTestResult result = exchangeTest(jsonMapper.writeValueAsString(Map.of("recipient", recipient)));
         assertThat(result).hasStatus(201);
         return jsonMapper.readTree(result.getResponse().getContentAsString());
     }
 
     private JsonNode postResend(String emailLogId) throws Exception {
-        var result = mockMvc.post().uri("/api/admin/emails/" + emailLogId + "/resend").exchange();
+        MvcTestResult result = exchangeResend(emailLogId);
         assertThat(result).hasStatus(201);
         return jsonMapper.readTree(result.getResponse().getContentAsString());
     }
 
     private JsonNode get(String uri) throws Exception {
-        var result = mockMvc.get().uri(uri).exchange();
+        var result = mockMvc.get().uri(uri).with(emailsAdmin()).exchange();
         assertThat(result).hasStatusOk();
         return jsonMapper.readTree(result.getResponse().getContentAsString());
     }

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { loginAsDevAdmin } from "../fixtures/adminLogin";
 import { collectApiResponses } from "../fixtures/apiResponses";
 import { adminUrl, mailpitUrl } from "../fixtures/urls";
 
@@ -12,6 +13,7 @@ test("admin sends a test e-mail and resends it", async ({ page, request }) => {
 
   const recipient = `e2e-${Date.now()}@example.com`;
 
+  await loginAsDevAdmin(page);
   await page.goto(`${adminUrl}/store/emails`);
   await page.getByRole("textbox", { name: "Destinatário", exact: true }).fill(recipient);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
