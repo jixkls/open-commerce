@@ -17,6 +17,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.opencommerce.identity.AdminAccessPolicy;
 import org.opencommerce.identity.AdminModule;
@@ -138,6 +139,29 @@ public class AdminUser extends BaseEntity {
 
     public Long getTotpLastUsedStep() {
         return totpLastUsedStep;
+    }
+
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeAccess(AdminRole role, Collection<AdminModule> grantedModules) {
+        this.role = Objects.requireNonNull(role, "role must not be null");
+        replaceGrantedModules(grantedModules);
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
+    }
+
+    public void resetTwoFactor() {
+        this.totpSecretEnc = null;
+        this.recoveryCodesJson = null;
+        this.totpLastUsedStep = null;
     }
 
     public void enableTwoFactor(String totpSecretEnc, String recoveryCodesJson, long initialUsedStep) {

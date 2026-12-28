@@ -152,6 +152,11 @@ describe("AuditLogPage", () => {
       ["Todos", ""],
       ["Login no painel", "ADMIN_LOGIN"],
       ["Logout do painel", "ADMIN_LOGOUT"],
+      ["Usuário criado", "ADMIN_USER_CREATED"],
+      ["Usuário atualizado", "ADMIN_USER_UPDATED"],
+      ["Usuário desativado", "ADMIN_USER_DEACTIVATED"],
+      ["Usuário reativado", "ADMIN_USER_ACTIVATED"],
+      ["2FA redefinido", "ADMIN_USER_2FA_RESET"],
       ["Criação de categoria", "CREATE_CATEGORY"],
       ["Alteração de categoria", "UPDATE_CATEGORY"],
     ]);

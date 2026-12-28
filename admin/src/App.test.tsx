@@ -520,6 +520,26 @@ describe("App", () => {
     expect(within(nav).queryByRole("link", { name: /Cupons/i })).not.toBeInTheDocument();
   });
 
+  it("usersRouteAllowsAdminAndManagerAndRedirectsOperator", async () => {
+    stubApiByPath(
+      { "GET /api/admin/users": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }) },
+      "MANAGER",
+      ["ORDERS"],
+    );
+
+    const { unmount } = renderAt("/store/users");
+    expect(await screen.findByRole("heading", { level: 2, name: "Usuários" })).toBeInTheDocument();
+    unmount();
+
+    const operatorFetch = stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/users");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Usuários" })).not.toBeInTheDocument();
+    expect(
+      operatorFetch.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/users"),
+    ).toBe(false);
+  });
+
   it("blocksProtectedRoutesInRouteGuardWhenNotAllowed", () => {
     render(
       <MemoryRouter initialEntries={["/secret"]}>

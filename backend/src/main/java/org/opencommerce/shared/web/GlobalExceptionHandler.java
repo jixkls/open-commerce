@@ -1,6 +1,8 @@
 package org.opencommerce.shared.web;
 
+import jakarta.persistence.OptimisticLockException;
 import org.opencommerce.shared.error.BusinessException;
+import org.opencommerce.shared.error.ConflictException;
 import org.opencommerce.shared.error.NotFoundException;
 import org.opencommerce.shared.error.TooManyAttemptsException;
 import java.net.URI;
@@ -12,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
@@ -42,6 +45,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setType(problemType(ex.getCode()));
         problem.setTitle("Resource not found");
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ProblemDetail> handleConflict(ConflictException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setType(problemType(ex.getCode()));
+        problem.setTitle("Conflict");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ProblemDetail> handleOptimisticLocking() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The resource was modified concurrently. Refresh and try again.");
+        problem.setType(problemType("concurrent-modification"));
+        problem.setTitle("Conflict");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
     }
 
     @Override

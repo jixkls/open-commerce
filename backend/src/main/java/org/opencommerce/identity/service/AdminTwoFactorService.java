@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.function.Consumer;
 import org.opencommerce.identity.LockoutScope;
 import org.opencommerce.identity.dto.AdminUserResponse;
 import org.opencommerce.identity.dto.TwoFactorEnrollResponse;
@@ -17,6 +18,7 @@ import org.opencommerce.identity.helper.RecoveryCodeHelper.GeneratedCodes;
 import org.opencommerce.identity.helper.RecoveryCodeHelper.StoredRecoveryCode;
 import org.opencommerce.identity.helper.TotpHelper;
 import org.opencommerce.identity.mapper.AdminUserMapper;
+import org.opencommerce.identity.repository.AdminUserQueries;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.shared.config.StoreProperties;
 import org.opencommerce.shared.crypto.SecretCipher;
@@ -43,6 +45,7 @@ public class AdminTwoFactorService {
     };
 
     private final AdminUserRepository adminUserRepository;
+    private final AdminUserQueries adminUserQueries;
     private final AdminUserDetailsService adminUserDetailsService;
     private final AdminUserMapper adminUserMapper;
     private final SecretCipher secretCipher;
@@ -54,12 +57,13 @@ public class AdminTwoFactorService {
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
-    public AdminTwoFactorService(AdminUserRepository adminUserRepository,
+    public AdminTwoFactorService(AdminUserRepository adminUserRepository, AdminUserQueries adminUserQueries,
             AdminUserDetailsService adminUserDetailsService, AdminUserMapper adminUserMapper,
             SecretCipher secretCipher, StoreProperties storeProperties, LoginAttemptTracker loginAttemptTracker,
             AuditLogService auditLogService, PasswordEncoder passwordEncoder, JsonMapper jsonMapper, Clock clock,
             PlatformTransactionManager transactionManager) {
         this.adminUserRepository = adminUserRepository;
+        this.adminUserQueries = adminUserQueries;
         this.adminUserDetailsService = adminUserDetailsService;
         this.adminUserMapper = adminUserMapper;
         this.secretCipher = secretCipher;
@@ -107,20 +111,28 @@ public class AdminTwoFactorService {
     }
 
     public EnrollmentResult enroll(String email, String pendingSecretEnc, String submittedCode) {
+        return enroll(email, pendingSecretEnc, submittedCode, auth -> {
+        });
+    }
+
+    public EnrollmentResult enroll(String email, String pendingSecretEnc, String submittedCode,
+            Consumer<Authentication> onSessionReady) {
         if (pendingSecretEnc == null || pendingSecretEnc.isBlank()) {
             throw new BusinessException("two-factor-setup-required",
                     "Two-factor setup must be started before enrolling");
         }
         try {
-            return transactionTemplate.execute(status -> performEnroll(email, pendingSecretEnc, submittedCode));
+            return transactionTemplate.execute(
+                    status -> performEnroll(email, pendingSecretEnc, submittedCode, onSessionReady));
         } catch (ObjectOptimisticLockingFailureException conflict) {
             throw new BusinessException("two-factor-already-enabled",
                     "Two-factor authentication is already enabled");
         }
     }
 
-    private EnrollmentResult performEnroll(String email, String pendingSecretEnc, String submittedCode) {
-        AdminUser adminUser = findActiveAdmin(email);
+    private EnrollmentResult performEnroll(String email, String pendingSecretEnc, String submittedCode,
+            Consumer<Authentication> onSessionReady) {
+        AdminUser adminUser = lockActiveAdmin(email);
         if (adminUser.isTwoFactorEnabled()) {
             throw new BusinessException("two-factor-already-enabled",
                     "Two-factor authentication is already enabled");
@@ -140,12 +152,19 @@ public class AdminTwoFactorService {
                 Map.of("recoveryCodesIssued", generated.plaintextCodes().size()));
         auditLogService.recordAuthentication(adminUser.getEmail(), AuditLogService.ADMIN_LOGIN);
 
-        Authentication fullAuth = buildFullAuthentication(adminUser.getEmail());
+        Authentication fullAuth = buildFullAuthentication(adminUser);
+        onSessionReady.accept(fullAuth);
         return new EnrollmentResult(fullAuth,
                 new TwoFactorEnrollResponse(adminUserMapper.toResponse(adminUser), generated.plaintextCodes()));
     }
 
     public VerificationResult verify(String email, String submittedCode, String clientIp) {
+        return verify(email, submittedCode, clientIp, auth -> {
+        });
+    }
+
+    public VerificationResult verify(String email, String submittedCode, String clientIp,
+            Consumer<Authentication> onSessionReady) {
         String normalizedEmail = AdminUser.normalizeEmail(email);
         String clientIpKey = ClientIpKey.of(clientIp);
 
@@ -160,7 +179,7 @@ public class AdminTwoFactorService {
         VerificationResult verificationResult;
         try {
             verificationResult = transactionTemplate.execute(
-                    status -> checkCode(normalizedEmail, submittedCode));
+                    status -> checkCode(normalizedEmail, submittedCode, onSessionReady));
         } catch (ObjectOptimisticLockingFailureException conflict) {
             throw new BusinessException("invalid-two-factor-code", "Invalid verification code");
         }
@@ -170,8 +189,9 @@ public class AdminTwoFactorService {
         return verificationResult;
     }
 
-    private VerificationResult checkCode(String normalizedEmail, String submittedCode) {
-        AdminUser adminUser = findActiveAdmin(normalizedEmail);
+    private VerificationResult checkCode(String normalizedEmail, String submittedCode,
+            Consumer<Authentication> onSessionReady) {
+        AdminUser adminUser = lockActiveAdmin(normalizedEmail);
         if (!adminUser.isTwoFactorEnabled()) {
             throw new BusinessException("two-factor-enrollment-required",
                     "Two-factor authentication must be enrolled first");
@@ -200,7 +220,8 @@ public class AdminTwoFactorService {
         }
 
         auditLogService.recordAuthentication(adminUser.getEmail(), AuditLogService.ADMIN_LOGIN);
-        Authentication fullAuth = buildFullAuthentication(adminUser.getEmail());
+        Authentication fullAuth = buildFullAuthentication(adminUser);
+        onSessionReady.accept(fullAuth);
         return new VerificationResult(fullAuth, adminUserMapper.toResponse(adminUser));
     }
 
@@ -214,8 +235,18 @@ public class AdminTwoFactorService {
         return adminUser;
     }
 
-    private Authentication buildFullAuthentication(String email) {
-        UserDetails userDetails = adminUserDetailsService.loadUserByUsername(email);
+    private AdminUser lockActiveAdmin(String email) {
+        AdminUser adminUser = adminUserQueries.lockByEmail(email)
+                .orElseThrow(() -> new BusinessException("two-factor-user-unavailable",
+                        "Admin user is not available"));
+        if (!adminUser.isActive()) {
+            throw new BusinessException("two-factor-user-unavailable", "Admin user is not available");
+        }
+        return adminUser;
+    }
+
+    private Authentication buildFullAuthentication(AdminUser adminUser) {
+        UserDetails userDetails = adminUserDetailsService.toUserDetails(adminUser);
         UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
                 userDetails, null, userDetails.getAuthorities());
         authentication.eraseCredentials();

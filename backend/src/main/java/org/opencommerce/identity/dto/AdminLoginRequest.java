@@ -11,4 +11,9 @@ public record AdminLoginRequest(
     public AdminLoginRequest {
         email = email == null ? null : email.strip();
     }
+
+    @Override
+    public String toString() {
+        return "AdminLoginRequest[email=" + email + ", password=***]";
+    }
 }

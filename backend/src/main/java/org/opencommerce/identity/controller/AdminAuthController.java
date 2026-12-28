@@ -14,6 +14,7 @@ import org.opencommerce.identity.dto.TwoFactorEnrollResponse;
 import org.opencommerce.identity.dto.TwoFactorSetupResponse;
 import org.opencommerce.identity.service.AdminAuthService;
 import org.opencommerce.identity.service.AdminAuthService.PendingAuthResult;
+import org.opencommerce.identity.service.AdminSessionInvalidator;
 import org.opencommerce.identity.service.AdminTwoFactorService;
 import org.opencommerce.identity.service.AdminTwoFactorService.EnrollmentResult;
 import org.opencommerce.identity.service.AdminTwoFactorService.PendingSetup;
@@ -24,6 +25,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -48,13 +50,15 @@ public class AdminAuthController {
 
     private final AdminAuthService adminAuthService;
     private final AdminTwoFactorService adminTwoFactorService;
+    private final AdminSessionInvalidator sessionInvalidator;
     private final SecurityContextRepository securityContextRepository;
     private final SecurityContextLogoutHandler securityContextLogoutHandler = new SecurityContextLogoutHandler();
 
     public AdminAuthController(AdminAuthService adminAuthService, AdminTwoFactorService adminTwoFactorService,
-            SecurityContextRepository securityContextRepository) {
+            AdminSessionInvalidator sessionInvalidator, SecurityContextRepository securityContextRepository) {
         this.adminAuthService = adminAuthService;
         this.adminTwoFactorService = adminTwoFactorService;
+        this.sessionInvalidator = sessionInvalidator;
         this.securityContextRepository = securityContextRepository;
     }
 
@@ -71,18 +75,23 @@ public class AdminAuthController {
     AdminSessionResponse login(@Valid @RequestBody AdminLoginRequest request,
             @Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
-        PendingAuthResult result = adminAuthService.startPendingAuthentication(request, httpRequest.getRemoteAddr());
-
-        HttpSession existingSession = httpRequest.getSession(false);
-        if (existingSession != null) {
-            existingSession.removeAttribute(PENDING_TOTP_SECRET_ATTR);
-            httpRequest.changeSessionId();
-        }
-        if (result.response().status() == AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED) {
-            httpRequest.getSession(true).setAttribute(
-                    PENDING_TOTP_SECRET_ATTR, adminTwoFactorService.generateEncryptedSecret());
-        }
-        saveSecurityContext(result.authentication(), httpRequest, httpResponse);
+        PendingAuthResult result = adminAuthService.startPendingAuthentication(request, httpRequest.getRemoteAddr(),
+                pending -> {
+                    HttpSession existingSession = httpRequest.getSession(false);
+                    if (existingSession != null) {
+                        if (sessionInvalidator.sessionExists(existingSession.getId())) {
+                            existingSession.removeAttribute(PENDING_TOTP_SECRET_ATTR);
+                            httpRequest.changeSessionId();
+                        } else {
+                            existingSession.invalidate();
+                        }
+                    }
+                    saveSecurityContext(pending.authentication(), httpRequest, httpResponse);
+                    if (pending.response().status() == AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED) {
+                        httpRequest.getSession(true).setAttribute(
+                                PENDING_TOTP_SECRET_ATTR, adminTwoFactorService.generateEncryptedSecret());
+                    }
+                });
         return result.response();
     }
 
@@ -109,12 +118,8 @@ public class AdminAuthController {
                 ? null
                 : (String) session.getAttribute(PENDING_TOTP_SECRET_ATTR);
         EnrollmentResult result = adminTwoFactorService.enroll(
-                authentication.getName(), pendingSecretEnc, request.code());
-        if (session != null) {
-            session.removeAttribute(PENDING_TOTP_SECRET_ATTR);
-            httpRequest.changeSessionId();
-        }
-        saveSecurityContext(result.authentication(), httpRequest, httpResponse);
+                authentication.getName(), pendingSecretEnc, request.code(),
+                fullAuth -> promotePendingSession(httpRequest, httpResponse, fullAuth, true));
         return result.response();
     }
 
@@ -125,11 +130,8 @@ public class AdminAuthController {
             @Parameter(hidden = true) HttpServletRequest httpRequest,
             @Parameter(hidden = true) HttpServletResponse httpResponse) {
         VerificationResult result = adminTwoFactorService.verify(
-                authentication.getName(), request.code(), httpRequest.getRemoteAddr());
-        if (httpRequest.getSession(false) != null) {
-            httpRequest.changeSessionId();
-        }
-        saveSecurityContext(result.authentication(), httpRequest, httpResponse);
+                authentication.getName(), request.code(), httpRequest.getRemoteAddr(),
+                fullAuth -> promotePendingSession(httpRequest, httpResponse, fullAuth, false));
         return result.response();
     }
 
@@ -147,6 +149,21 @@ public class AdminAuthController {
         } finally {
             securityContextLogoutHandler.logout(httpRequest, httpResponse, authentication);
         }
+    }
+
+    private void promotePendingSession(HttpServletRequest httpRequest, HttpServletResponse httpResponse,
+            Authentication fullAuth, boolean removePendingSecret) {
+        HttpSession session = httpRequest.getSession(false);
+        if (session != null) {
+            if (!sessionInvalidator.sessionExists(session.getId())) {
+                throw new InsufficientAuthenticationException("Session was invalidated");
+            }
+            if (removePendingSecret) {
+                session.removeAttribute(PENDING_TOTP_SECRET_ATTR);
+            }
+            httpRequest.changeSessionId();
+        }
+        saveSecurityContext(fullAuth, httpRequest, httpResponse);
     }
 
     private void saveSecurityContext(Authentication authentication, HttpServletRequest httpRequest,
