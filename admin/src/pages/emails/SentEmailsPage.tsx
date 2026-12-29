@@ -284,15 +284,15 @@ export function SentEmailsPage() {
 
       {listState.status === "ready" && listState.items.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)]">
-          <table className="w-full min-w-[68rem] table-fixed text-left text-sm">
+          <table className="w-full min-w-[63rem] table-fixed text-left text-sm">
             <thead className="text-[12px] font-medium text-[var(--ink-tertiary)]">
               <tr>
                 <th className="w-44 px-3 py-2">Data/hora</th>
-                <th className="w-48 px-3 py-2">Destinatário</th>
+                <th className="w-44 px-3 py-2">Destinatário</th>
                 <th className="px-3 py-2">Assunto</th>
                 <th className="w-32 px-3 py-2">Modelo</th>
                 <th className="w-28 px-3 py-2">Status</th>
-                <th className="w-44 px-3 py-2">Erro</th>
+                <th className="w-36 px-3 py-2">Erro</th>
                 <th className="w-28 px-3 py-2" />
               </tr>
             </thead>
