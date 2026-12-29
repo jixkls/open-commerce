@@ -159,12 +159,15 @@ describe("AuditLogPage", () => {
       ["2FA redefinido", "ADMIN_USER_2FA_RESET"],
       ["Criação de categoria", "CREATE_CATEGORY"],
       ["Alteração de categoria", "UPDATE_CATEGORY"],
+      ["Reenvio de e-mail", "RESEND_EMAIL"],
+      ["Envio de e-mail de teste", "SEND_TEST_EMAIL"],
     ]);
     const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
     expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
       ["Todos", ""],
       ["Usuário do admin", "AdminUser"],
       ["Categoria", "Category"],
+      ["E-mail enviado", "EmailLog"],
     ]);
   });
 

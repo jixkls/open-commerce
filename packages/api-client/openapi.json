@@ -338,6 +338,113 @@
         "tags" : [ "admin-category-controller" ]
       }
     },
+    "/api/admin/emails" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "QUEUED", "SENT", "DELIVERED", "BOUNCED", "COMPLAINED", "FAILED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "recipient",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmailLogPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sent-email-admin-controller" ]
+      }
+    },
+    "/api/admin/emails/test" : {
+      "post" : {
+        "operationId" : "sendTest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TestEmailRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmailLogView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "sent-email-admin-controller" ]
+      }
+    },
+    "/api/admin/emails/{id}/resend" : {
+      "post" : {
+        "operationId" : "resend",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmailLogView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "sent-email-admin-controller" ]
+      }
+    },
     "/api/admin/redirects" : {
       "get" : {
         "operationId" : "list",
@@ -1137,6 +1244,64 @@
         },
         "required" : [ "sourcePath", "targetPath" ]
       },
+      "EmailLogPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EmailLogView"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalElements" ]
+      },
+      "EmailLogView" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "recipient" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "QUEUED", "SENT", "DELIVERED", "BOUNCED", "COMPLAINED", "FAILED" ]
+          },
+          "subject" : {
+            "type" : "string"
+          },
+          "template" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "createdAt", "id", "recipient", "status", "template", "updatedAt" ]
+      },
       "EntityRevision" : {
         "type" : "object",
         "properties" : {
@@ -1205,6 +1370,17 @@
             "type" : "string"
           }
         }
+      },
+      "TestEmailRequest" : {
+        "type" : "object",
+        "properties" : {
+          "recipient" : {
+            "type" : "string",
+            "format" : "email",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "recipient" ]
       },
       "TwoFactorCodeRequest" : {
         "type" : "object",
