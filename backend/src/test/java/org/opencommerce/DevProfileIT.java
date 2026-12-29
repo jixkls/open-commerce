@@ -16,14 +16,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.PropertySource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * Proves the {@code dev} profile itself: its MAILPIT_* placeholders resolve to a real Mailpit,
@@ -35,25 +34,17 @@ import org.testcontainers.utility.DockerImageName;
 @Import(TestcontainersConfiguration.class)
 class DevProfileIT {
 
-    // Keep in sync with the Mailpit image in docker-compose.yml.
-    static final GenericContainer<?> MAILPIT = new GenericContainer<>(DockerImageName.parse("axllent/mailpit:v1.35.1"))
-            .withExposedPorts(1025, 8025);
-
-    static {
-        MAILPIT.start();
-    }
-
-    @DynamicPropertySource
-    static void mailpitProperties(DynamicPropertyRegistry registry) {
-        registry.add("MAILPIT_HOST", MAILPIT::getHost);
-        registry.add("MAILPIT_SMTP_PORT", () -> MAILPIT.getMappedPort(1025));
-    }
-
     @Autowired
     MockMvcTester mockMvc;
 
     @Autowired
     JavaMailSender mailSender;
+
+    @Autowired
+    GenericContainer<?> mailpitContainer;
+
+    @Autowired
+    ConfigurableEnvironment environment;
 
     @Test
     void devProfileHealthIsUp() {
@@ -76,6 +67,17 @@ class DevProfileIT {
     }
 
     @Test
+    void devProfileDefinesItsOwnMailHostAndPort() {
+        PropertySource<?> devProfileSource = environment.getPropertySources().stream()
+                .filter(propertySource -> propertySource.getName().contains("application-dev.yml"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(devProfileSource.containsProperty("spring.mail.host")).isTrue();
+        assertThat(devProfileSource.containsProperty("spring.mail.port")).isTrue();
+    }
+
+    @Test
     void devProfileDeliversMailToMailpit() throws Exception {
         String subject = "dev-profile-" + UUID.randomUUID();
         SimpleMailMessage message = new SimpleMailMessage();
@@ -92,7 +94,7 @@ class DevProfileIT {
     private String awaitMessagesContaining(String subject) throws Exception {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder(
-                        URI.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + "/api/v1/messages"))
+                        URI.create("http://" + mailpitContainer.getHost() + ":" + mailpitContainer.getMappedPort(8025) + "/api/v1/messages"))
                 .build();
         String body = "";
         for (int attempt = 0; attempt < 20; attempt++) {

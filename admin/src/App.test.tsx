@@ -295,6 +295,7 @@ describe("App", () => {
     expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
     const operations = within(screen.getByRole("region", { name: "Operação" }));
     expect(operations.getByRole("link", { name: /Auditoria/ })).not.toHaveTextContent("Em breve");
+    expect(operations.getByRole("link", { name: /E-mails enviados/ })).not.toHaveTextContent("Em breve");
   });
 
   it("redirectsDisabledWorldRouteBackToDefaultWorld", async () => {

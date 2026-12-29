@@ -20,6 +20,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_USER_2FA_RESET: "2FA redefinido",
   CREATE_CATEGORY: "Criação de categoria",
   UPDATE_CATEGORY: "Alteração de categoria",
+  RESEND_EMAIL: "Reenvio de e-mail",
+  SEND_TEST_EMAIL: "Envio de e-mail de teste",
   CREATE_PRODUCT: "Criação de produto",
   UPDATE_PRODUCT: "Alteração de produto",
   UPDATE_PRODUCT_STATUS: "Alteração de status de produto",
@@ -34,6 +36,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
 export const ENTITY_LABELS: Readonly<Record<string, string>> = {
   AdminUser: "Usuário do admin",
   Category: "Categoria",
+  EmailLog: "E-mail enviado",
   Product: "Produto",
   ProductVariant: "Variação de produto",
   ProductImage: "Imagem de produto",

@@ -105,7 +105,7 @@ export const DEFAULT_WORLDS: readonly WorldDefinition[] = [
         id: "operations",
         label: "Operação",
         items: [
-          { id: "emails", label: "E-mails enviados", segment: "emails", icon: "Mail", status: "soon", module: "EMAILS" },
+          { id: "emails", label: "E-mails enviados", segment: "emails", icon: "Mail", status: "ready", module: "EMAILS" },
           { id: "audit", label: "Auditoria", segment: "audit", icon: "History", status: "ready", module: "AUDIT" },
           { id: "users", label: "Usuários", segment: "users", icon: "UserCog", status: "ready", roles: USER_MANAGEMENT_ROLES },
         ],
