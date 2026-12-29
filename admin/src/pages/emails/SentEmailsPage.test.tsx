@@ -300,4 +300,131 @@ describe("SentEmailsPage", () => {
     releaseFilteredList(page([]));
     expect(await screen.findByText("Nenhum e-mail encontrado para os filtros aplicados.")).toBeInTheDocument();
   });
+
+  it("showsDatesInStoreTimeZone", async () => {
+    useFetch(() => page([emailLog({ createdAt: "2026-12-28T23:30:00Z" })]));
+
+    render(<SentEmailsPage />);
+
+    const date = await screen.findByText("28/12/2026, 20:30:00");
+    expect(date).toHaveAttribute("datetime", "2026-12-28T23:30:00Z");
+  });
+
+  it("disablesEveryResendWhileOneIsInFlight", async () => {
+    let releaseResend: (response: Response) => void = () => {};
+    const fetchStub = useFetch((request) => {
+      if (request.method === "POST") {
+        return new Promise<Response>((resolve) => {
+          releaseResend = resolve;
+        });
+      }
+      return page([emailLog(), emailLog({ id: "email-2", recipient: "outra@example.com" })]);
+    });
+
+    render(<SentEmailsPage />);
+    const [firstButton, secondButton] = await screen.findAllByRole("button", { name: "Reenviar" });
+
+    fireEvent.click(firstButton);
+
+    await waitFor(() => expect(secondButton).toBeDisabled());
+    expect(firstButton).toBeDisabled();
+    fireEvent.click(secondButton);
+    await waitFor(() => expect(requestsTo(fetchStub, "POST")).toHaveLength(1));
+    releaseResend(Response.json(emailLog({ id: "email-3" }), { status: 201 }));
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: "Reenviar" })) {
+        expect(button).toBeEnabled();
+      }
+    });
+  });
+
+  it("goesBackToFirstPageAfterResend", async () => {
+    const fetchStub = useFetch((request) =>
+      request.method === "POST" ? Response.json(emailLog({ id: "email-2" }), { status: 201 }) : page([emailLog()], 45),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("Página 1 de 3");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText("Página 2 de 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar" }));
+
+    expect(await screen.findByText("Página 1 de 3")).toBeInTheDocument();
+    expect(requestsTo(fetchStub, "GET")).toHaveLength(3);
+    expect(new URL(requestsTo(fetchStub, "GET")[2].url).searchParams.get("page")).toBe("0");
+  });
+
+  it("clearingSearchRemovesRecipientFilter", async () => {
+    const fetchStub = useFetch(() => page([emailLog()]));
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+    const input = screen.getByLabelText("Buscar destinatário");
+    fireEvent.change(input, { target: { value: "ana" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("cliente@example.com");
+
+    fireEvent.change(input, { target: { value: "" } });
+
+    expect(await screen.findByText("cliente@example.com")).toBeInTheDocument();
+    expect(requestsTo(fetchStub, "GET")).toHaveLength(3);
+    const searchParams = new URL(requestsTo(fetchStub, "GET")[2].url).searchParams;
+    expect(searchParams.has("recipient")).toBe(false);
+    expect(searchParams.get("page")).toBe("0");
+  });
+
+  it("showsFilteredEmptyStateWithoutPagination", async () => {
+    useFetch((request) => (new URL(request.url).searchParams.has("status") ? page([]) : page([emailLog()])));
+
+    render(<SentEmailsPage />);
+    await screen.findByText("Página 1 de 1");
+
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "FAILED" } });
+
+    expect(await screen.findByText("Nenhum e-mail encontrado para os filtros aplicados.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Próxima" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Página 1 de 1")).not.toBeInTheDocument();
+  });
+
+  it("hidesTestEmailButtonForNonAdmin", async () => {
+    mockSignedIn("MANAGER");
+    useFetch(() => page([emailLog()]));
+
+    render(<SentEmailsPage />);
+
+    expect(await screen.findByRole("button", { name: "Reenviar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar e-mail de teste" })).not.toBeInTheDocument();
+  });
+
+  it("testEmailModalClosesOnSuccess", async () => {
+    useFetch((request) =>
+      request.method === "POST" ? Response.json(emailLog(), { status: 201 }) : page([emailLog()]),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+
+    submitTestEmail("novo@example.com");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("E-mail de teste registrado: Enviado.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail de teste" }));
+    expect(screen.getByLabelText("Destinatário")).toHaveValue("");
+  });
+
+  it("testEmailErrorStaysInsideModal", async () => {
+    useFetch((request) =>
+      request.method === "POST" ? Response.json({}, { status: 500 }) : page([emailLog()]),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+
+    submitTestEmail("novo@example.com");
+
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Não foi possível enviar o e-mail de teste.");
+    expect(within(dialog).getByLabelText("Destinatário")).toHaveValue("novo@example.com");
+  });
 });
