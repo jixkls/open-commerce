@@ -2,14 +2,17 @@ package org.opencommerce.catalog.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.opencommerce.catalog.dto.AdminCategoryResponse;
 import org.opencommerce.catalog.dto.CreateCategoryRequest;
 import org.opencommerce.catalog.dto.UpdateCategoryRequest;
 import org.opencommerce.catalog.entity.Category;
+import org.opencommerce.catalog.entity.ProductStatus;
 import org.opencommerce.catalog.helper.CategoryHierarchyHelper;
 import org.opencommerce.catalog.mapper.CategoryMapper;
 import org.opencommerce.catalog.repository.CategoryRepository;
+import org.opencommerce.catalog.repository.ProductRepository;
 import org.opencommerce.identity.AdminAuditLog;
 import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.NotFoundException;
@@ -25,13 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoryService {
 
     private final CategoryRepository repository;
+    private final ProductRepository productRepository;
     private final CategoryMapper mapper;
     private final EntityHistoryReader historyReader;
     private final AdminAuditLog auditLog;
 
-    public CategoryService(CategoryRepository repository, CategoryMapper mapper, EntityHistoryReader historyReader,
-            AdminAuditLog auditLog) {
+    public CategoryService(CategoryRepository repository, ProductRepository productRepository, CategoryMapper mapper,
+            EntityHistoryReader historyReader, AdminAuditLog auditLog) {
         this.repository = repository;
+        this.productRepository = productRepository;
         this.mapper = mapper;
         this.historyReader = historyReader;
         this.auditLog = auditLog;
@@ -64,9 +69,22 @@ public class CategoryService {
             throw new BusinessException("category-conflict", "The category changed. Reload and try again");
         }
         try {
-            if (request.parentId() != null && !request.parentId().equals(category.getParentId())) {
-                // Lock in a stable order so two concurrent moves cannot create a cycle together.
-                CategoryHierarchyHelper.validateMove(id, request.parentId(), repository.findAllForUpdateByOrderByIdAsc());
+            boolean movingParent = request.parentId() != null && !request.parentId().equals(category.getParentId());
+            boolean deactivating = category.isActive() && !request.active();
+            if (movingParent || deactivating) {
+                // Lock in a stable order to prevent move cycles and serialize against concurrent product activations/moves.
+                List<Category> lockedCategories = repository.findAllForUpdateByOrderByIdAsc();
+                if (movingParent) {
+                    CategoryHierarchyHelper.validateMove(id, request.parentId(), lockedCategories);
+                }
+                if (deactivating) {
+                    Set<UUID> subtreeIds = CategoryHierarchyHelper.subtreeIds(id, lockedCategories);
+                    if (productRepository.existsByStatusAndCategoryIdIn(ProductStatus.ACTIVE, subtreeIds)) {
+                        throw new BusinessException(
+                                "category-has-active-products",
+                                "Cannot deactivate a category that has active products directly or in its subcategories. Move or archive them first");
+                    }
+                }
             }
             return save(category, request.parentId(), request.name(), request.slug(), request.displayOrder(),
                     request.seoTitle(), request.seoDescription(), request.active(), mapper.snapshot(category));

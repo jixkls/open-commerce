@@ -28,6 +28,7 @@ import org.opencommerce.catalog.entity.Product;
 import org.opencommerce.catalog.entity.ProductImage;
 import org.opencommerce.catalog.entity.ProductStatus;
 import org.opencommerce.catalog.entity.ProductVariant;
+import org.opencommerce.catalog.helper.CategoryHierarchyHelper;
 import org.opencommerce.catalog.helper.ProductActivationHelper;
 import org.opencommerce.catalog.helper.ProductHtmlSanitizer;
 import org.opencommerce.catalog.helper.VariantOptionsHelper;
@@ -161,15 +162,20 @@ public class ProductService {
         Product product = findProductForUpdate(id);
         assertVersion(request.version(), product.getVersion(), "product-conflict", "The product changed. Reload and try again");
 
-        Category mainCategory = findCategory(request.mainCategoryId());
-        Set<UUID> extraIds = validateExtraCategories(request.extraCategoryIds(), mainCategory.getId());
-
-        if (product.getStatus() == ProductStatus.ACTIVE && !mainCategory.isActive()) {
-            throw new BusinessException(
-                    "product-activation-requirements",
-                    "An active product requires an active main category",
-                    Map.of("missingRequirements", List.of(ProductActivationHelper.INACTIVE_MAIN_CATEGORY)));
+        Category mainCategory;
+        if (product.getStatus() == ProductStatus.ACTIVE) {
+            List<Category> lockedCategories = categoryRepository.findAllForUpdateByOrderByIdAsc();
+            mainCategory = findCategoryIn(request.mainCategoryId(), lockedCategories);
+            if (!CategoryHierarchyHelper.isActiveInHierarchy(mainCategory.getId(), lockedCategories)) {
+                throw new BusinessException(
+                        "product-activation-requirements",
+                        "An active product requires an active main category",
+                        Map.of("missingRequirements", List.of(ProductActivationHelper.INACTIVE_MAIN_CATEGORY)));
+            }
+        } else {
+            mainCategory = findCategory(request.mainCategoryId());
         }
+        Set<UUID> extraIds = validateExtraCategories(request.extraCategoryIds(), mainCategory.getId());
 
         Map<String, Object> before = mapper.snapshot(product);
         product.updateDetails(
@@ -199,7 +205,11 @@ public class ProductService {
         Product product = findProductForUpdate(id);
         assertVersion(request.version(), product.getVersion(), "product-conflict", "The product changed. Reload and try again");
 
-        Category mainCategory = findCategory(product.getMainCategoryId());
+        boolean activating = request.status() == ProductStatus.ACTIVE && product.getStatus() != ProductStatus.ACTIVE;
+        List<Category> lockedCategories = activating ? categoryRepository.findAllForUpdateByOrderByIdAsc() : null;
+        Category mainCategory = activating
+                ? findCategoryIn(product.getMainCategoryId(), lockedCategories)
+                : findCategory(product.getMainCategoryId());
         if (request.status() == product.getStatus()) {
             return toDetailResponse(product, mainCategory);
         }
@@ -208,7 +218,10 @@ public class ProductService {
         List<ProductImage> images = imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(id);
 
         if (request.status() == ProductStatus.ACTIVE) {
-            ProductActivationHelper.assertCanActivate(mainCategory, variants, images.size());
+            ProductActivationHelper.assertCanActivate(
+                    CategoryHierarchyHelper.isActiveInHierarchy(mainCategory.getId(), lockedCategories),
+                    variants,
+                    images.size());
         }
 
         Map<String, Object> before = mapper.snapshot(product);
@@ -550,7 +563,8 @@ public class ProductService {
         List<AdminProductImageResponse> imageResponses = images.stream()
                 .map(img -> mapper.toImageResponse(img, imageUploadService.urlsFor(img.getStorageKey())))
                 .toList();
-        List<String> missing = ProductActivationHelper.missingRequirements(mainCategory, variants, images.size());
+        List<String> missing = ProductActivationHelper.missingRequirements(
+                isMainCategoryActiveInHierarchy(mainCategory), variants, images.size());
         return mapper.toResponse(product, variantResponses, imageResponses, missing);
     }
 
@@ -589,6 +603,23 @@ public class ProductService {
     private Category findCategory(UUID id) {
         return categoryRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("category-not-found", "Category not found"));
+    }
+
+    private static Category findCategoryIn(UUID id, List<Category> categories) {
+        return categories.stream()
+                .filter(category -> id.equals(category.getId()))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("category-not-found", "Category not found"));
+    }
+
+    private boolean isMainCategoryActiveInHierarchy(Category mainCategory) {
+        if (mainCategory == null || !mainCategory.isActive()) {
+            return false;
+        }
+        if (mainCategory.getParentId() == null) {
+            return true;
+        }
+        return CategoryHierarchyHelper.isActiveInHierarchy(mainCategory.getId(), categoryRepository.findAll());
     }
 
     private ProductVariant findVariant(UUID productId, UUID variantId) {
