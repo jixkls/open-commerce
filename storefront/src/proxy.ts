@@ -23,6 +23,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|api/|favicon\\.ico|robots\\.txt|sitemap\\.xml).*)",
+    "/((?!_next/static|_next/image|api/|media/|favicon\\.ico|robots\\.txt|sitemap\\.xml).*)",
   ],
 };
