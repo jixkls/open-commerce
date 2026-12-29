@@ -72,8 +72,16 @@ export function ProductsPage() {
     })
       .then((productsRes) => {
         if (controller.signal.aborted) return;
-        if (productsRes.data) setPageData(productsRes.data);
-        else setFailed(true);
+        if (productsRes.data) {
+          const lastValidPage = Math.max(0, productsRes.data.totalPages - 1);
+          if (page > lastValidPage) {
+            setPage(lastValidPage);
+            return;
+          }
+          setPageData(productsRes.data);
+        } else {
+          setFailed(true);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -289,7 +297,7 @@ export function ProductsPage() {
           </ul>
         )}
 
-        {pageData.totalPages > 1 && (
+        {(pageData.totalPages > 1 || page > 0) && (
           <nav
             aria-label="Paginação de produtos"
             className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] px-4 py-3 text-sm text-[var(--ink-secondary)] sm:px-5"
@@ -298,12 +306,12 @@ export function ProductsPage() {
               type="button"
               className={SECONDARY}
               disabled={page === 0}
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
+              onClick={() => setPage((current) => Math.min(Math.max(0, current - 1), Math.max(0, pageData.totalPages - 1)))}
             >
               Anterior
             </button>
             <span className="tabular-nums text-xs">
-              Página {pageData.page + 1} de {pageData.totalPages}
+              Página {pageData.page + 1} de {Math.max(1, pageData.totalPages)}
             </span>
             <button
               type="button"

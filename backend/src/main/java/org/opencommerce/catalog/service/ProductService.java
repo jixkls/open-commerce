@@ -158,7 +158,7 @@ public class ProductService {
 
     @Transactional
     public AdminProductResponse update(UUID id, UpdateProductRequest request) {
-        Product product = findProduct(id);
+        Product product = findProductForUpdate(id);
         assertVersion(request.version(), product.getVersion(), "product-conflict", "The product changed. Reload and try again");
 
         Category mainCategory = findCategory(request.mainCategoryId());
@@ -196,7 +196,7 @@ public class ProductService {
 
     @Transactional
     public AdminProductResponse updateStatus(UUID id, UpdateProductStatusRequest request) {
-        Product product = findProduct(id);
+        Product product = findProductForUpdate(id);
         assertVersion(request.version(), product.getVersion(), "product-conflict", "The product changed. Reload and try again");
 
         Category mainCategory = findCategory(product.getMainCategoryId());
@@ -228,7 +228,7 @@ public class ProductService {
 
     @Transactional
     public AdminProductVariantResponse createVariant(UUID productId, CreateProductVariantRequest request) {
-        Product product = findProduct(productId);
+        Product product = findProductForUpdate(productId);
         String optionValuesJson = VariantOptionsHelper.toCanonicalJson(request.optionValues());
         ProductVariant variant = new ProductVariant(
                 productId,
@@ -260,7 +260,7 @@ public class ProductService {
     @Transactional
     public AdminProductVariantResponse updateVariant(
             UUID productId, UUID variantId, UpdateProductVariantRequest request) {
-        Product product = findProduct(productId);
+        Product product = findProductForUpdate(productId);
         ProductVariant variant = findVariant(productId, variantId);
         assertVersion(request.version(), variant.getVersion(), "variant-conflict", "The variant changed. Reload and try again");
 
@@ -274,7 +274,12 @@ public class ProductService {
             imageCount = imageRepository.countByProductId(productId);
         }
 
-        String optionValuesJson = VariantOptionsHelper.toCanonicalJson(request.optionValues());
+        String canonicalOptionValues = VariantOptionsHelper.toCanonicalJson(request.optionValues());
+        Map<String, String> currentOptions = VariantOptionsHelper.fromJson(variant.getOptionValuesJson());
+        Map<String, String> requestedOptions = VariantOptionsHelper.fromJson(canonicalOptionValues);
+        String optionValuesJson = currentOptions.equals(requestedOptions)
+                ? variant.getOptionValuesJson()
+                : canonicalOptionValues;
         Map<String, Object> before = mapper.variantSnapshot(variant);
         variant.update(
                 request.sku(),
@@ -315,7 +320,7 @@ public class ProductService {
         if (altText != null && altText.strip().length() > 255) {
             throw new BusinessException("invalid-image-alt", "Image alt text must have at most 255 characters");
         }
-        findProduct(productId);
+        findProductForUpdate(productId);
         List<ProductImage> existing = imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId);
         int nextOrder = existing.isEmpty() ? 0 : existing.getLast().getDisplayOrder() + 1;
 
@@ -357,7 +362,7 @@ public class ProductService {
 
     @Transactional
     public List<AdminProductImageResponse> reorderImages(UUID productId, ReorderProductImagesRequest request) {
-        findProduct(productId);
+        findProductForUpdate(productId);
         List<ProductImage> existing = imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId);
         List<UUID> requestedIds = request.imageIds();
         Set<UUID> requestedSet = new HashSet<>(requestedIds);
@@ -404,7 +409,7 @@ public class ProductService {
 
     @Transactional
     public void deleteImage(UUID productId, UUID imageId) {
-        Product product = findProduct(productId);
+        Product product = findProductForUpdate(productId);
         ProductImage image = findImage(productId, imageId);
 
         if (product.getStatus() == ProductStatus.ACTIVE && imageRepository.countByProductId(productId) <= 1) {
@@ -573,6 +578,11 @@ public class ProductService {
 
     private Product findProduct(UUID id) {
         return productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("product-not-found", "Product not found"));
+    }
+
+    private Product findProductForUpdate(UUID id) {
+        return productRepository.findForUpdateById(id)
                 .orElseThrow(() -> new NotFoundException("product-not-found", "Product not found"));
     }
 
