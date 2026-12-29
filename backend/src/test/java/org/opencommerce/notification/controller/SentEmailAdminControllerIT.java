@@ -236,6 +236,21 @@ class SentEmailAdminControllerIT {
     }
 
     @Test
+    void managerWithEmailsModuleCannotSendTestEmail() {
+        assertThat(exchangeTestAs(withEmailsModule("emails-manager@example.com", AdminRole.MANAGER))).hasStatus(403);
+        assertThat(emailLogRepository.count()).isZero();
+    }
+
+    @Test
+    void operatorWithEmailsModuleCannotSendTestEmailButCanList() {
+        RequestPostProcessor operator = withEmailsModule("emails-operator@example.com", AdminRole.OPERATOR);
+
+        assertThat(exchangeTestAs(operator)).hasStatus(403);
+        assertThat(mockMvc.get().uri("/api/admin/emails").with(operator)).hasStatus(200);
+        assertThat(emailLogRepository.count()).isZero();
+    }
+
+    @Test
     void resendWritesAuditEntry() throws Exception {
         String recipient = uniqueRecipient();
         String originalId = postTest(recipient).path("id").asString();
@@ -292,8 +307,12 @@ class SentEmailAdminControllerIT {
     }
 
     private RequestPostProcessor emailsAdmin() {
-        return user(ADMIN_EMAIL).authorities(
-                new SimpleGrantedAuthority(AdminRole.ADMIN.authority()),
+        return withEmailsModule(ADMIN_EMAIL, AdminRole.ADMIN);
+    }
+
+    private RequestPostProcessor withEmailsModule(String email, AdminRole role) {
+        return user(email).authorities(
+                new SimpleGrantedAuthority(role.authority()),
                 new SimpleGrantedAuthority(AdminModule.EMAILS.authority()));
     }
 
@@ -302,9 +321,17 @@ class SentEmailAdminControllerIT {
     }
 
     private MvcTestResult exchangeTest(String body) {
+        return exchangeTest(emailsAdmin(), body);
+    }
+
+    private MvcTestResult exchangeTestAs(RequestPostProcessor requester) {
+        return exchangeTest(requester, "{\"recipient\":\"ana@example.com\"}");
+    }
+
+    private MvcTestResult exchangeTest(RequestPostProcessor requester, String body) {
         String csrfToken = csrfToken();
         return mockMvc.post().uri("/api/admin/emails/test")
-                .with(emailsAdmin())
+                .with(requester)
                 .cookie(new Cookie(CSRF_COOKIE, csrfToken)).header(CSRF_HEADER, csrfToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
