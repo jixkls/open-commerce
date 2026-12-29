@@ -111,6 +111,8 @@ describe("App", () => {
       "POST /api/admin/auth/login": () =>
         Response.json({ status: "TWO_FACTOR_VERIFICATION_REQUIRED", pendingEmail: ADMIN.email }),
       "POST /api/admin/auth/2fa/verify": () => Response.json(ADMIN),
+      "GET /api/admin/categories": () => Response.json([]),
+      "GET /api/admin/products": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     });
 
     renderAt("/store/products");
@@ -283,9 +285,11 @@ describe("App", () => {
 
     const catalog = within(screen.getByRole("region", { name: "Catálogo" }));
     expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveAttribute("href", "/store/products");
-    expect(catalog.getByRole("link", { name: /Produtos/ })).toHaveTextContent("Em breve");
+    expect(catalog.getByRole("link", { name: /Produtos/ })).not.toHaveTextContent("Em breve");
     expect(catalog.getByRole("link", { name: /Categorias/ })).toHaveAttribute("href", "/store/categories");
     expect(catalog.getByRole("link", { name: /Categorias/ })).not.toHaveTextContent("Em breve");
+    expect(catalog.getByRole("link", { name: /Estoque/ })).toHaveAttribute("href", "/store/stock");
+    expect(catalog.getByRole("link", { name: /Estoque/ })).toHaveTextContent("Em breve");
     const content = within(screen.getByRole("region", { name: "Conteúdo" }));
     expect(content.getByRole("link", { name: /Redirecionamentos/ })).toHaveAttribute("href", "/store/redirects");
     expect(content.getByRole("link", { name: /Redirecionamentos/ })).not.toHaveTextContent("Em breve");
@@ -394,12 +398,12 @@ describe("App", () => {
     );
 
     const nav = await screen.findByRole("navigation", { name: "Navegação do mundo Loja" });
-    const productsLink = within(nav).getByRole("link", { name: /Produtos/i });
+    const stockLink = within(nav).getByRole("link", { name: /Estoque/i });
 
-    fireEvent.click(productsLink);
+    fireEvent.click(stockLink);
 
-    expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
-    expect(productsLink).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("heading", { level: 2, name: "Estoque" })).toBeInTheDocument();
+    expect(stockLink).toHaveAttribute("aria-current", "page");
 
     fireEvent.click(screen.getByRole("link", { name: /Voltar para Visão geral/i }));
     expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
@@ -476,6 +480,29 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "Categorias" })).not.toBeInTheDocument();
     expect(
       fetchStub.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/categories"),
+    ).toBe(false);
+  });
+
+  it("productsRouteRequiresCatalogModule", async () => {
+    stubApiByPath(
+      {
+        "GET /api/admin/categories": () => Response.json([]),
+        "GET /api/admin/products": () => Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+      },
+      "OPERATOR",
+      ["CATALOG"],
+    );
+
+    const { unmount } = renderAt("/store/products");
+    expect(await screen.findByRole("heading", { level: 2, name: "Produtos" })).toBeInTheDocument();
+    unmount();
+
+    const fetchStub = stubApiByPath({}, "OPERATOR", ["ORDERS"]);
+    renderAt("/store/products");
+    expect(await screen.findByRole("heading", { level: 2, name: "Loja" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Produtos" })).not.toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(([input]) => new URL((input as Request).url).pathname === "/api/admin/products"),
     ).toBe(false);
   });
 

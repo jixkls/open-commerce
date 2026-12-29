@@ -7,6 +7,8 @@ import org.opencommerce.shared.error.ConflictException;
 import org.opencommerce.shared.error.NotFoundException;
 import org.opencommerce.shared.error.TooManyAttemptsException;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,14 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/business")
         void business() {
             throw new BusinessException("sample-error", "Insufficient stock");
+        }
+
+        @GetMapping("/test/business-with-properties")
+        void businessWithProperties() {
+            throw new BusinessException(
+                    "product-activation-requirements",
+                    "Missing requirements",
+                    Map.of("missingRequirements", List.of("MISSING_IMAGE")));
         }
 
         @GetMapping("/test/not-found")
@@ -101,6 +111,19 @@ class GlobalExceptionHandlerTest {
                     assertThat(json).extractingPath("$.status").isEqualTo(422);
                     assertThat(json).extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/sample-error");
                     assertThat(json).extractingPath("$.detail").isEqualTo("Insufficient stock");
+                });
+    }
+
+    @Test
+    void businessErrorWithPropertiesIncludesExtensionFieldsInProblemDetail() {
+        assertThat(mockMvc.get().uri("/test/business-with-properties"))
+                .hasStatus(422)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.type")
+                            .isEqualTo("https://open-commerce.dev/problems/product-activation-requirements");
+                    assertThat(json).extractingPath("$.missingRequirements[0]").isEqualTo("MISSING_IMAGE");
                 });
     }
 
