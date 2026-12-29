@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.opencommerce.catalog.dto.AdminProductImageResponse;
+import org.opencommerce.catalog.dto.AdminProductPageResponse;
 import org.opencommerce.catalog.dto.AdminProductResponse;
 import org.opencommerce.catalog.dto.CreateProductRequest;
 import org.opencommerce.catalog.dto.CreateProductVariantRequest;
@@ -39,6 +40,7 @@ import org.opencommerce.catalog.helper.ProductActivationHelper;
 import org.opencommerce.catalog.mapper.ProductMapper;
 import org.opencommerce.catalog.repository.CategoryRepository;
 import org.opencommerce.catalog.repository.ProductImageRepository;
+import org.opencommerce.catalog.repository.ProductQueryRepository.ProductPageSlice;
 import org.opencommerce.catalog.repository.ProductRepository;
 import org.opencommerce.catalog.repository.ProductVariantRepository;
 import org.opencommerce.identity.AdminAuditLog;
@@ -81,6 +83,20 @@ class ProductServiceTest {
                 mapper,
                 historyReader,
                 auditLog);
+    }
+
+    @Test
+    void listReportsRealTotalPagesWhenRequestedPageIsEmpty() {
+        when(productRepository.findFiltered(null, null, null, 5, 20))
+                .thenReturn(new ProductPageSlice(List.of(), 25L));
+
+        AdminProductPageResponse page = service.list(null, null, null, 5, 20);
+
+        assertThat(page.items()).isEmpty();
+        assertThat(page.page()).isEqualTo(5);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalItems()).isEqualTo(25L);
+        assertThat(page.totalPages()).isEqualTo(2);
     }
 
     @Test

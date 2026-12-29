@@ -212,6 +212,35 @@ class ProductIT {
                     assertThat(json).extractingPath("$[0].kind").isEqualTo("UPDATED");
                 });
 
+        // Updating a variant on an ACTIVE product with a duplicate SKU must return 422, not 500 from auto-flush.
+        MvcTestResult secondVariant = post(URL + "/" + productId + "/variants", """
+                {
+                  "sku": "CAM-PRT-G",
+                  "price": 89.90,
+                  "weightGrams": 260,
+                  "heightCm": 5,
+                  "widthCm": 20,
+                  "lengthCm": 30,
+                  "active": true
+                }
+                """);
+        assertThat(secondVariant).hasStatus(201);
+        UUID secondVariantId = UUID.fromString(readJson(secondVariant, "$.id"));
+
+        assertThat(put(URL + "/" + productId + "/variants/" + secondVariantId, """
+                {
+                  "sku": "CAM-PRT-M",
+                  "price": 89.90,
+                  "weightGrams": 260,
+                  "heightCm": 5,
+                  "widthCm": 20,
+                  "lengthCm": 30,
+                  "active": true,
+                  "version": 0
+                }
+                """)).hasStatus(422).bodyJson()
+                .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/variant-sku-duplicate");
+
         // Archive removes product from ACTIVE filter while preserving it in admin list and detail.
         assertThat(patch(URL + "/" + productId + "/status", """
                 {"status":"ARCHIVED","version":1}
@@ -264,6 +293,12 @@ class ProductIT {
                 {"mainCategoryId":"%s","name":"Bad Class","slug":"bad-class","cClassTrib":"12"}
                 """.formatted(categoryId))).hasStatus(400);
 
+        // Null item in extraCategoryIds -> 400 validation-error (not 500 NPE during deserialization).
+        assertThat(post(URL, """
+                {"mainCategoryId":"%s","extraCategoryIds":[null],"name":"Null Extra","slug":"null-extra"}
+                """.formatted(categoryId))).hasStatus(400).bodyJson()
+                .extractingPath("$.type").isEqualTo("https://open-commerce.dev/problems/validation-error");
+
         // Duplicate slug -> 422.
         MvcTestResult first = post(URL, """
                 {"mainCategoryId":"%s","name":"Shoe One","slug":"shoe-one"}
@@ -271,6 +306,13 @@ class ProductIT {
         assertThat(first).hasStatus(201);
         UUID productId = UUID.fromString(
                 readJson(first, "$.id"));
+
+        // Out-of-range page still reports the real totalPages instead of 0.
+        assertThat(mvc.get().uri(URL + "?page=5&size=20").with(CATALOG)).hasStatusOk().bodyJson().satisfies(json -> {
+            assertThat(json).extractingPath("$.items").asList().isEmpty();
+            assertThat(json).extractingPath("$.totalItems").isEqualTo(1);
+            assertThat(json).extractingPath("$.totalPages").isEqualTo(1);
+        });
 
         assertThat(post(URL, """
                 {"mainCategoryId":"%s","name":"Shoe Dup","slug":"shoe-one"}

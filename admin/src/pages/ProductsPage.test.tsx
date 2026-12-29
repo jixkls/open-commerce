@@ -239,4 +239,85 @@ describe("ProductsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tirar de venda" }));
     expect(await screen.findByRole("button", { name: "Voltar para rascunho" })).toBeInTheDocument();
   });
+
+  it("reloads list after creating a draft and avoids refetching categories on search", async () => {
+    let categoryFetches = 0;
+    let created = false;
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/admin/categories") {
+        categoryFetches += 1;
+        return Response.json([category]);
+      }
+      if (url.pathname === "/api/admin/products" && request.method === "GET") {
+        return Response.json(pageOf(created ? [summary] : []));
+      }
+      if (url.pathname === "/api/admin/products" && request.method === "POST") {
+        created = true;
+        return Response.json(draftProduct, { status: 201 });
+      }
+      if (url.pathname.endsWith("/history")) return Response.json([]);
+      return new Response(null, { status: 404 });
+    }));
+
+    render(<ProductsPage />);
+    expect(await screen.findByText("Nenhum produto cadastrado.")).toBeInTheDocument();
+    expect(categoryFetches).toBe(1);
+
+    fireEvent.change(screen.getByLabelText("Buscar produtos"), { target: { value: "cam" } });
+    await waitFor(() => expect(screen.getByText("Nenhum produto encontrado.")).toBeInTheDocument());
+    expect(categoryFetches).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Novo produto" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Camiseta Básica" } });
+    fireEvent.change(screen.getByLabelText("Categoria principal"), { target: { value: "cat-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar rascunho" }));
+    expect(await screen.findByText("Falta para colocar à venda:")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para produtos" }));
+    expect(await screen.findByText("Camiseta Básica")).toBeInTheDocument();
+  });
+
+  it("resets variant form fields when switching directly from one variant to another", async () => {
+    const variantA = {
+      id: "var-a",
+      productId: "prod-1",
+      sku: "SKU-A",
+      optionValues: {},
+      price: 50,
+      active: true,
+      version: 0,
+    };
+    const variantB = {
+      id: "var-b",
+      productId: "prod-1",
+      sku: "SKU-B",
+      optionValues: {},
+      price: 80,
+      active: true,
+      version: 0,
+    };
+    const productWithTwoVariants: Product = { ...draftProduct, variants: [variantA, variantB] };
+
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/admin/categories") return Response.json([category]);
+      if (url.pathname === "/api/admin/products" && request.method === "GET") return Response.json(pageOf());
+      if (url.pathname === "/api/admin/products/prod-1" && request.method === "GET") {
+        return Response.json(productWithTwoVariants);
+      }
+      if (url.pathname.endsWith("/history")) return Response.json([]);
+      return new Response(null, { status: 404 });
+    }));
+
+    render(<ProductsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Camiseta Básica" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Editar variação SKU-A" }));
+    expect(screen.getByLabelText("SKU")).toHaveValue("SKU-A");
+    expect(screen.getByLabelText("Preço (R$)")).toHaveValue(50);
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar variação SKU-B" }));
+    expect(screen.getByLabelText("SKU")).toHaveValue("SKU-B");
+    expect(screen.getByLabelText("Preço (R$)")).toHaveValue(80);
+  });
 });
