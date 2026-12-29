@@ -10,7 +10,6 @@ import org.opencommerce.shared.webhook.WebhookProvider;
 import org.opencommerce.shared.webhook.WebhookReceiptService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,16 +29,14 @@ public class ResendWebhookService {
         this.eventPublisher = eventPublisher;
     }
 
-    @Transactional
     public void receive(String messageId, String timestampSeconds, String signatureHeader, String rawBody) {
         if (!SvixSignatureVerifier.isValid(emailProperties.resend().webhookSecret(), messageId, timestampSeconds,
                 signatureHeader, rawBody, Instant.now())) {
             throw new InvalidWebhookSignatureException();
         }
         ResendDeliveryReported event = parse(rawBody);
-        if (webhookReceiptService.registerFirstTime(WebhookProvider.RESEND, messageId)) {
-            eventPublisher.publishEvent(event);
-        }
+        webhookReceiptService.processFirstTime(WebhookProvider.RESEND, messageId,
+                () -> eventPublisher.publishEvent(event));
     }
 
     private ResendDeliveryReported parse(String rawBody) {

@@ -2,6 +2,7 @@ package org.opencommerce.shared.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.TestcontainersConfiguration;
@@ -27,8 +28,12 @@ class WebhookReceiptServiceIT {
 
     @Test
     void registersFirstDeliveryOnly() {
-        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.RESEND, "evt-1")).isTrue();
-        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.RESEND, "evt-1")).isFalse();
-        assertThat(webhookReceiptService.registerFirstTime(WebhookProvider.MERCADO_PAGO, "evt-1")).isTrue();
+        AtomicInteger actionRuns = new AtomicInteger();
+        Runnable action = actionRuns::incrementAndGet;
+
+        assertThat(webhookReceiptService.processFirstTime(WebhookProvider.RESEND, "evt-1", action)).isTrue();
+        assertThat(webhookReceiptService.processFirstTime(WebhookProvider.RESEND, "evt-1", action)).isFalse();
+        assertThat(webhookReceiptService.processFirstTime(WebhookProvider.MERCADO_PAGO, "evt-1", action)).isTrue();
+        assertThat(actionRuns).hasValue(2);
     }
 }
