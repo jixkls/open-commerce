@@ -14,6 +14,8 @@ import org.opencommerce.notification.helper.ResendKeys;
 import org.opencommerce.notification.mapper.EmailLogMapper;
 import org.opencommerce.notification.repository.EmailLogRepository;
 import org.opencommerce.shared.error.NotFoundException;
+import org.opencommerce.shared.persistence.ConstraintViolationHelper;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,8 @@ public class SentEmailAdminService {
     static final String SEND_TEST_EMAIL = "SEND_TEST_EMAIL";
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_RESEND_KEY_ATTEMPTS = 5;
+    private static final String IDEMPOTENCY_KEY_CONSTRAINT = "email_log_idempotency_key_key";
 
     private final EmailLogRepository emailLogRepository;
     private final EmailLogMapper emailLogMapper;
@@ -65,11 +69,8 @@ public class SentEmailAdminService {
         EmailLog original = emailLogRepository.findById(emailLogId)
                 .orElseThrow(() -> new NotFoundException("email-log-not-found",
                         "E-mail log not found: " + emailLogId));
-        String baseKey = ResendKeys.baseKeyOf(original.getIdempotencyKey());
-        long existingResendCount = emailLogRepository
-                .countByIdempotencyKeyStartingWith(ResendKeys.resendKeyPrefix(baseKey));
-        EmailLogView resent = sendRecordingFailure(original.getTemplate(), original.getRecipient(),
-                ResendKeys.resendKey(baseKey, existingResendCount));
+        String resendKey = reserveResendKey(original);
+        EmailLogView resent = sendRecordingFailure(original.getTemplate(), original.getRecipient(), resendKey);
         audit(RESEND_EMAIL, resent, Map.of("resendOf", emailLogId.toString()));
         return resent;
     }
@@ -79,6 +80,26 @@ public class SentEmailAdminService {
                 "test:" + UUID.randomUUID());
         audit(SEND_TEST_EMAIL, sent, Map.of());
         return sent;
+    }
+
+    // Each request reserves its own key first, so a concurrent resend takes the next number instead of sharing a row.
+    private String reserveResendKey(EmailLog original) {
+        String baseKey = ResendKeys.baseKeyOf(original.getIdempotencyKey());
+        for (int attempt = 1; ; attempt++) {
+            long existingResendCount = transactionTemplate.execute(status -> emailLogRepository
+                    .countByIdempotencyKeyStartingWith(ResendKeys.resendKeyPrefix(baseKey)));
+            String resendKey = ResendKeys.resendKey(baseKey, existingResendCount);
+            try {
+                transactionTemplate.executeWithoutResult(status -> emailLogRepository.saveAndFlush(
+                        new EmailLog(original.getRecipient(), original.getTemplate(), resendKey)));
+                return resendKey;
+            } catch (DataIntegrityViolationException exception) {
+                if (attempt >= MAX_RESEND_KEY_ATTEMPTS
+                        || !ConstraintViolationHelper.hasConstraintViolation(exception, IDEMPOTENCY_KEY_CONSTRAINT)) {
+                    throw exception;
+                }
+            }
+        }
     }
 
     /** The error message is left out: audit_log is append-only and provider errors may carry sensitive data. */
