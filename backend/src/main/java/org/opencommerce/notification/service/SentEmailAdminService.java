@@ -42,14 +42,17 @@ public class SentEmailAdminService {
     private final EmailLogRepository emailLogRepository;
     private final EmailLogMapper emailLogMapper;
     private final EmailService emailService;
+    private final EmailComposerRegistry emailComposerRegistry;
     private final AdminAuditLog adminAuditLog;
     private final TransactionTemplate transactionTemplate;
 
     public SentEmailAdminService(EmailLogRepository emailLogRepository, EmailLogMapper emailLogMapper,
-            EmailService emailService, AdminAuditLog adminAuditLog, PlatformTransactionManager transactionManager) {
+            EmailService emailService, EmailComposerRegistry emailComposerRegistry, AdminAuditLog adminAuditLog,
+            PlatformTransactionManager transactionManager) {
         this.emailLogRepository = emailLogRepository;
         this.emailLogMapper = emailLogMapper;
         this.emailService = emailService;
+        this.emailComposerRegistry = emailComposerRegistry;
         this.adminAuditLog = adminAuditLog;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -69,6 +72,7 @@ public class SentEmailAdminService {
         EmailLog original = emailLogRepository.findById(emailLogId)
                 .orElseThrow(() -> new NotFoundException("email-log-not-found",
                         "E-mail log not found: " + emailLogId));
+        emailComposerRegistry.find(original.getTemplate());
         String resendKey = reserveResendKey(original);
         EmailLogView resent = sendRecordingFailure(original.getTemplate(), original.getRecipient(), resendKey);
         audit(RESEND_EMAIL, resent, Map.of("resendOf", emailLogId.toString()));

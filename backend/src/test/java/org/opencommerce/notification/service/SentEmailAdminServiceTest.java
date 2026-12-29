@@ -51,7 +51,7 @@ class SentEmailAdminServiceTest {
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         sentEmailAdminService = new SentEmailAdminService(emailLogRepository, new EmailLogMapperImpl(),
-                emailService, adminAuditLog, transactionManager);
+                emailService, mock(EmailComposerRegistry.class), adminAuditLog, transactionManager);
         when(emailLogRepository.findById(ORIGINAL_ID))
                 .thenReturn(Optional.of(new EmailLog(RECIPIENT, TEMPLATE, BASE_KEY)));
     }
