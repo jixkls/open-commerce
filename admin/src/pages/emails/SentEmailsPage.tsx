@@ -77,13 +77,13 @@ export function SentEmailsPage() {
   useEffect(() => {
     if (!testModalOpen) return;
     function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !testSending) {
         setTestModalOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [testModalOpen]);
+  }, [testModalOpen, testSending]);
 
   function openTestModal() {
     setTestRecipient("");
@@ -333,7 +333,7 @@ export function SentEmailsPage() {
         </div>
       )}
 
-      {listState.status === "ready" && listState.items.length > 0 && (
+      {listState.status === "ready" && (listState.items.length > 0 || pageIndex > 0) && (
         <div className="flex items-center gap-3">
           <button
             type="button"
