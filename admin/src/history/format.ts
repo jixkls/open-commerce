@@ -13,6 +13,11 @@ export function formatDateTime(iso: string): string {
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_LOGIN: "Login no painel",
   ADMIN_LOGOUT: "Logout do painel",
+  ADMIN_USER_CREATED: "Usuário criado",
+  ADMIN_USER_UPDATED: "Usuário atualizado",
+  ADMIN_USER_DEACTIVATED: "Usuário desativado",
+  ADMIN_USER_ACTIVATED: "Usuário reativado",
+  ADMIN_USER_2FA_RESET: "2FA redefinido",
   CREATE_CATEGORY: "Criação de categoria",
   UPDATE_CATEGORY: "Alteração de categoria",
   RESEND_EMAIL: "Reenvio de e-mail",

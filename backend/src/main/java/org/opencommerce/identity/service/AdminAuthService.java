@@ -2,6 +2,7 @@ package org.opencommerce.identity.service;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.opencommerce.identity.AdminAuthStatus;
 import org.opencommerce.identity.LockoutScope;
 import org.opencommerce.identity.TwoFactorAuthority;
@@ -11,6 +12,7 @@ import org.opencommerce.identity.dto.AdminUserResponse;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.helper.ClientIpKey;
 import org.opencommerce.identity.mapper.AdminUserMapper;
+import org.opencommerce.identity.repository.AdminUserQueries;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.shared.error.TooManyAttemptsException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -24,6 +26,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @Service
@@ -31,34 +35,54 @@ public class AdminAuthService {
 
     private final AuthenticationManager authenticationManager;
     private final AdminUserRepository adminUserRepository;
+    private final AdminUserQueries adminUserQueries;
     private final AdminUserMapper adminUserMapper;
     private final LoginAttemptTracker loginAttemptTracker;
     private final AuditLogService auditLogService;
+    private final TransactionTemplate transactionTemplate;
 
     public AdminAuthService(AuthenticationManager authenticationManager, AdminUserRepository adminUserRepository,
-            AdminUserMapper adminUserMapper, LoginAttemptTracker loginAttemptTracker,
-            AuditLogService auditLogService) {
+            AdminUserQueries adminUserQueries, AdminUserMapper adminUserMapper,
+            LoginAttemptTracker loginAttemptTracker, AuditLogService auditLogService,
+            PlatformTransactionManager transactionManager) {
         this.authenticationManager = authenticationManager;
         this.adminUserRepository = adminUserRepository;
+        this.adminUserQueries = adminUserQueries;
         this.adminUserMapper = adminUserMapper;
         this.loginAttemptTracker = loginAttemptTracker;
         this.auditLogService = auditLogService;
+        this.transactionTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     public record PendingAuthResult(Authentication authentication, AdminSessionResponse response) {
     }
 
     public PendingAuthResult startPendingAuthentication(AdminLoginRequest request, String clientIp) {
+        return startPendingAuthentication(request, clientIp, result -> {
+        });
+    }
+
+    public PendingAuthResult startPendingAuthentication(AdminLoginRequest request, String clientIp,
+            Consumer<PendingAuthResult> onSessionReady) {
         Authentication passwordAuth = authenticate(request, clientIp);
-        AdminUser adminUser = adminUserRepository.findByEmail(passwordAuth.getName()).orElseThrow();
-        boolean enrolled = adminUser.isTwoFactorEnabled();
-        String authority = enrolled ? TwoFactorAuthority.VERIFICATION : TwoFactorAuthority.ENROLLMENT;
-        AdminAuthStatus status = enrolled
-                ? AdminAuthStatus.TWO_FACTOR_VERIFICATION_REQUIRED
-                : AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED;
-        Authentication pendingAuth = UsernamePasswordAuthenticationToken.authenticated(
-                adminUser.getEmail(), null, List.of(new SimpleGrantedAuthority(authority)));
-        return new PendingAuthResult(pendingAuth, new AdminSessionResponse(status, null, adminUser.getEmail()));
+        return transactionTemplate.execute(status -> {
+            AdminUser adminUser = adminUserQueries.lockByEmail(passwordAuth.getName())
+                    .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+            if (!adminUser.isActive()) {
+                throw new BadCredentialsException("Invalid email or password");
+            }
+            boolean enrolled = adminUser.isTwoFactorEnabled();
+            String authority = enrolled ? TwoFactorAuthority.VERIFICATION : TwoFactorAuthority.ENROLLMENT;
+            AdminAuthStatus authStatus = enrolled
+                    ? AdminAuthStatus.TWO_FACTOR_VERIFICATION_REQUIRED
+                    : AdminAuthStatus.TWO_FACTOR_ENROLLMENT_REQUIRED;
+            Authentication pendingAuth = UsernamePasswordAuthenticationToken.authenticated(
+                    adminUser.getEmail(), null, List.of(new SimpleGrantedAuthority(authority)));
+            PendingAuthResult result = new PendingAuthResult(pendingAuth,
+                    new AdminSessionResponse(authStatus, null, adminUser.getEmail()));
+            onSessionReady.accept(result);
+            return result;
+        });
     }
 
     public void recordLogout(Authentication authentication) {

@@ -29,6 +29,7 @@ spring:
     jdbc:
       # Flyway owns the spring_session tables (V6__spring_session.sql).
       initialize-schema: never
+      flush-mode: immediate
   modulith:
     events:
       jdbc:
@@ -68,7 +69,7 @@ springdoc:
 opencommerce:
   admin:
     bootstrap:
-      # Creates the first OWNER admin at startup, only when no owner exists yet.
+      # Creates the first ADMIN at startup, only when no admin exists yet.
       email: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL:}
       name: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME:}
       password: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD:}

@@ -11,6 +11,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.opencommerce.identity.LockoutScope;
 import org.opencommerce.identity.mapper.AdminUserMapper;
+import org.opencommerce.identity.repository.AdminUserQueries;
 import org.opencommerce.identity.repository.AdminUserRepository;
 import org.opencommerce.shared.config.StoreProperties;
 import org.opencommerce.shared.crypto.SecretCipher;
@@ -29,8 +30,8 @@ class AdminTwoFactorServiceTest {
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
     private final AdminTwoFactorService service = new AdminTwoFactorService(
-            adminUserRepository, mock(AdminUserDetailsService.class), mock(AdminUserMapper.class),
-            mock(SecretCipher.class), new StoreProperties("open-commerce", "BRL"),
+            adminUserRepository, mock(AdminUserQueries.class), mock(AdminUserDetailsService.class),
+            mock(AdminUserMapper.class), mock(SecretCipher.class), new StoreProperties("open-commerce", "BRL"),
             loginAttemptTracker, auditLogService, mock(PasswordEncoder.class),
             JsonMapper.builder().build(), Clock.systemUTC(), mock(PlatformTransactionManager.class));
 
