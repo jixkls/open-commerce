@@ -3,6 +3,7 @@ package org.opencommerce.notification.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.opencommerce.identity.AdminModule;
+import org.opencommerce.identity.AdminOnly;
 import org.opencommerce.identity.RequireModule;
 import org.opencommerce.notification.dto.EmailLogPage;
 import org.opencommerce.notification.dto.EmailLogView;
@@ -49,6 +50,7 @@ public class SentEmailAdminController {
         return sentEmailAdminService.resend(id);
     }
 
+    @AdminOnly
     @PostMapping(path = "/test", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public EmailLogView sendTest(@Valid @RequestBody TestEmailRequest request) {
