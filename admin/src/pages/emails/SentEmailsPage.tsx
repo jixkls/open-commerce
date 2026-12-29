@@ -1,6 +1,8 @@
+import { Mail, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import type { components } from "@open-commerce/api-client";
+import { useAuth } from "../../auth/AuthProvider";
 import { formatDateTime } from "../../history/format";
 import { getApi } from "../../lib/api";
 import { EMAIL_STATUS_LABELS, templateLabel } from "./emailLabels";
@@ -22,6 +24,9 @@ type ListState =
   | { status: "ready"; items: EmailLogView[]; totalElements: number };
 
 export function SentEmailsPage() {
+  const { state: authState } = useAuth();
+  const canSendTestEmail = authState.status === "authenticated" && authState.user.role === "ADMIN";
+
   const [statusFilter, setStatusFilter] = useState<EmailStatus | "">("");
   const [recipientDraft, setRecipientDraft] = useState("");
   const [recipientFilter, setRecipientFilter] = useState("");
@@ -29,6 +34,7 @@ export function SentEmailsPage() {
   const [reloadCount, setReloadCount] = useState(0);
   const [listState, setListState] = useState<ListState>({ status: "loading" });
 
+  const [testModalOpen, setTestModalOpen] = useState(false);
   const [testRecipient, setTestRecipient] = useState("");
   const [testSending, setTestSending] = useState(false);
   const [testErrorMessage, setTestErrorMessage] = useState<string | null>(null);
@@ -67,6 +73,28 @@ export function SentEmailsPage() {
       cancelled = true;
     };
   }, [statusFilter, recipientFilter, pageIndex, reloadCount]);
+
+  useEffect(() => {
+    if (!testModalOpen) return;
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        setTestModalOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [testModalOpen]);
+
+  function openTestModal() {
+    setTestRecipient("");
+    setTestErrorMessage(null);
+    setTestModalOpen(true);
+  }
+
+  function closeTestModal() {
+    if (testSending) return;
+    setTestModalOpen(false);
+  }
 
   function reloadList() {
     setListState({ status: "loading" });
@@ -124,6 +152,7 @@ export function SentEmailsPage() {
       } else if (!response.ok) {
         setTestErrorMessage("Não foi possível enviar o e-mail de teste.");
       } else {
+        setTestModalOpen(false);
         setTestRecipient("");
         if (data) {
           setConfirmationMessage(`E-mail de teste registrado: ${EMAIL_STATUS_LABELS[data.status]}.`);
@@ -165,33 +194,30 @@ export function SentEmailsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">E-mails enviados</h2>
-
-      <form
-        onSubmit={sendTestEmail}
-        className="flex flex-col gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4"
-      >
-        <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Enviar e-mail de teste</h3>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--ink-tertiary)]">
-            Destinatário
-            <input
-              type="text"
-              value={testRecipient}
-              onChange={(event) => setTestRecipient(event.target.value)}
-              className={inputClassName}
-            />
-          </label>
-          <button type="submit" disabled={testSending} className={buttonClassName}>
-            Enviar
-          </button>
+      <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+            <Mail className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[12px] font-medium text-[var(--ink-tertiary)]">Operação</span>
+            <h2 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">E-mails enviados</h2>
+            <p className="text-sm text-[var(--ink-secondary)]">
+              Acompanhe os e-mails transacionais da loja e reenvie quando precisar.
+            </p>
+          </div>
         </div>
-        {testErrorMessage && (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {testErrorMessage}
-          </p>
+
+        {canSendTestEmail && (
+          <button
+            type="button"
+            onClick={openTestModal}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-[var(--surface-card)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)]"
+          >
+            Enviar e-mail de teste
+          </button>
         )}
-      </form>
+      </div>
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--ink-tertiary)]">
@@ -328,6 +354,75 @@ export function SentEmailsPage() {
           >
             Próxima
           </button>
+        </div>
+      )}
+
+      {testModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink-primary)]/40 p-4"
+          onClick={closeTestModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="test-email-modal-title"
+            className="w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-6 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-4">
+              <h3 id="test-email-modal-title" className="text-lg font-semibold text-[var(--ink-primary)]">
+                Enviar e-mail de teste
+              </h3>
+              <button
+                type="button"
+                aria-label="Fechar"
+                onClick={closeTestModal}
+                className="rounded-md p-1 text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={(event) => void sendTestEmail(event)} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5 text-[13px] font-medium text-[var(--ink-primary)]">
+                Destinatário
+                <input
+                  type="text"
+                  autoFocus
+                  value={testRecipient}
+                  onChange={(event) => setTestRecipient(event.target.value)}
+                  className={inputClassName}
+                />
+              </label>
+
+              {testErrorMessage && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+                >
+                  {testErrorMessage}
+                </p>
+              )}
+
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeTestModal}
+                  disabled={testSending}
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-4 py-2 text-[13px] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={testSending}
+                  className="inline-flex min-h-10 items-center rounded-lg bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-[var(--surface-card)] hover:opacity-90 disabled:opacity-60"
+                >
+                  Enviar
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

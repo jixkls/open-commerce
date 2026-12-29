@@ -15,8 +15,10 @@ test("admin sends a test e-mail and resends it", async ({ page, request }) => {
 
   await loginAsDevAdmin(page);
   await page.goto(`${adminUrl}/store/emails`);
-  await page.getByRole("textbox", { name: "Destinatário", exact: true }).fill(recipient);
-  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await page.getByRole("button", { name: "Enviar e-mail de teste" }).click();
+  const testEmailDialog = page.getByRole("dialog", { name: "Enviar e-mail de teste" });
+  await testEmailDialog.getByRole("textbox", { name: "Destinatário", exact: true }).fill(recipient);
+  await testEmailDialog.getByRole("button", { name: "Enviar", exact: true }).click();
 
   const recipientRows = page.getByRole("row").filter({ hasText: recipient });
   await expect(recipientRows).toHaveCount(1);

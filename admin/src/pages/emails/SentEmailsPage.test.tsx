@@ -1,9 +1,12 @@
 import { createApiClient } from "@open-commerce/api-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuth } from "../../auth/AuthProvider";
+import type { AdminRole } from "../../auth/roles";
 import { getApi } from "../../lib/api";
 import { SentEmailsPage } from "./SentEmailsPage";
 
+vi.mock("../../auth/AuthProvider");
 vi.mock("../../lib/api");
 
 type EmailLogView = {
@@ -55,9 +58,33 @@ function requestsTo(recordedRequests: RecordedRequest[], method: string) {
   return recordedRequests.filter((request) => request.method === method);
 }
 
+function mockSignedIn(role: AdminRole) {
+  vi.mocked(useAuth).mockReturnValue({
+    state: {
+      status: "authenticated",
+      user: { id: "admin-1", name: "Atual", email: "atual@loja.com", role, modules: ["EMAILS"] },
+    },
+    reload: vi.fn(),
+    login: vi.fn(),
+    startTwoFactorSetup: vi.fn(),
+    enrollTwoFactor: vi.fn(),
+    completeEnrollment: vi.fn(),
+    verifyTwoFactor: vi.fn(),
+    logout: vi.fn(),
+  });
+}
+
+function submitTestEmail(recipient: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail de teste" }));
+  const dialog = screen.getByRole("dialog", { name: "Enviar e-mail de teste" });
+  fireEvent.change(within(dialog).getByLabelText("Destinatário"), { target: { value: recipient } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enviar" }));
+}
+
 describe("SentEmailsPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockSignedIn("ADMIN");
   });
 
   it("listsEmailsWithPtBrLabels", async () => {
@@ -116,12 +143,11 @@ describe("SentEmailsPage", () => {
     render(<SentEmailsPage />);
     await screen.findByText("cliente@example.com");
 
-    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "novo@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    submitTestEmail("novo@example.com");
 
     await waitFor(() => expect(requestsTo(fetchStub, "GET")).toHaveLength(2));
     expect(JSON.parse(requestsTo(fetchStub, "POST")[0].body)).toEqual({ recipient: "novo@example.com" });
-    expect(screen.getByLabelText("Destinatário")).toHaveValue("");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("showsValidationErrorForInvalidTestRecipient", async () => {
@@ -132,8 +158,7 @@ describe("SentEmailsPage", () => {
     render(<SentEmailsPage />);
     await screen.findByText("cliente@example.com");
 
-    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "invalido" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    submitTestEmail("invalido");
 
     expect(await screen.findByText("Informe um e-mail válido.")).toBeInTheDocument();
   });
@@ -226,8 +251,7 @@ describe("SentEmailsPage", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("Reenvio registrado: Enviado.");
 
-    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "novo@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    submitTestEmail("novo@example.com");
 
     expect(await screen.findByText("E-mail de teste registrado: Enviado.")).toBeInTheDocument();
     expect(screen.queryByText("Reenvio registrado: Enviado.")).not.toBeInTheDocument();
@@ -240,8 +264,7 @@ describe("SentEmailsPage", () => {
 
     render(<SentEmailsPage />);
     await screen.findByText("cliente@example.com");
-    fireEvent.change(screen.getByLabelText("Destinatário"), { target: { value: "novo@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    submitTestEmail("novo@example.com");
 
     expect(await screen.findByRole("status")).toHaveTextContent("E-mail de teste registrado: Enviado.");
   });
