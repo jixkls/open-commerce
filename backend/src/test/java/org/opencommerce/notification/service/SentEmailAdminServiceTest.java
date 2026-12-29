@@ -40,6 +40,7 @@ class SentEmailAdminServiceTest {
 
     private EmailLogRepository emailLogRepository;
     private EmailService emailService;
+    private EmailComposerRegistry emailComposerRegistry;
     private AdminAuditLog adminAuditLog;
     private SentEmailAdminService sentEmailAdminService;
 
@@ -48,10 +49,11 @@ class SentEmailAdminServiceTest {
         emailLogRepository = mock(EmailLogRepository.class);
         emailService = mock(EmailService.class);
         adminAuditLog = mock(AdminAuditLog.class);
+        emailComposerRegistry = mock(EmailComposerRegistry.class);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         sentEmailAdminService = new SentEmailAdminService(emailLogRepository, new EmailLogMapperImpl(),
-                emailService, mock(EmailComposerRegistry.class), adminAuditLog, transactionManager);
+                emailService, emailComposerRegistry, adminAuditLog, transactionManager);
         when(emailLogRepository.findById(ORIGINAL_ID))
                 .thenReturn(Optional.of(new EmailLog(RECIPIENT, TEMPLATE, BASE_KEY)));
     }
@@ -78,6 +80,17 @@ class SentEmailAdminServiceTest {
         verify(emailService).send(TEMPLATE, RECIPIENT, "test:abc:resend:3");
         verify(adminAuditLog, times(1)).record(any(), any(), any(), any(), any());
         verify(adminAuditLog).record(eq("RESEND_EMAIL"), eq("EmailLog"), eq(resentView.id()), isNull(), any());
+    }
+
+    @Test
+    void unknownTemplateFailsBeforeReservingAKey() {
+        IllegalArgumentException unknownTemplate = new IllegalArgumentException("Unknown e-mail template: TEST");
+        when(emailComposerRegistry.find(TEMPLATE)).thenThrow(unknownTemplate);
+
+        assertThatThrownBy(() -> sentEmailAdminService.resend(ORIGINAL_ID)).isSameAs(unknownTemplate);
+
+        verify(emailLogRepository, never()).saveAndFlush(any());
+        verify(emailService, never()).send(any(), any(), any());
     }
 
     @Test
