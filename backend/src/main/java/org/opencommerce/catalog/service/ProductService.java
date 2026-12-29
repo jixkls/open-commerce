@@ -94,10 +94,11 @@ public class ProductService {
         int safePage = Math.max(0, page);
         int safeSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         ProductPageSlice slice = productRepository.findFiltered(search, status, categoryId, safePage, safeSize);
+        int totalPages = (int) Math.ceil((double) slice.totalItems() / safeSize);
 
         List<Product> products = slice.items();
         if (products.isEmpty()) {
-            return new AdminProductPageResponse(List.of(), safePage, safeSize, slice.totalItems(), 0);
+            return new AdminProductPageResponse(List.of(), safePage, safeSize, slice.totalItems(), totalPages);
         }
 
         List<UUID> productIds = products.stream().map(Product::getId).toList();
@@ -120,7 +121,6 @@ public class ProductService {
                         imagesByProduct.getOrDefault(product.getId(), List.of())))
                 .toList();
 
-        int totalPages = (int) Math.ceil((double) slice.totalItems() / safeSize);
         return new AdminProductPageResponse(items, safePage, safeSize, slice.totalItems(), totalPages);
     }
 
@@ -264,6 +264,16 @@ public class ProductService {
         ProductVariant variant = findVariant(productId, variantId);
         assertVersion(request.version(), variant.getVersion(), "variant-conflict", "The variant changed. Reload and try again");
 
+        // Load activation check state before mutating the managed variant so Hibernate does not auto-flush outside flushVariant().
+        Category mainCategory = null;
+        List<ProductVariant> allVariants = null;
+        long imageCount = 0L;
+        if (product.getStatus() == ProductStatus.ACTIVE) {
+            mainCategory = findCategory(product.getMainCategoryId());
+            allVariants = variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId);
+            imageCount = imageRepository.countByProductId(productId);
+        }
+
         String optionValuesJson = VariantOptionsHelper.toCanonicalJson(request.optionValues());
         Map<String, Object> before = mapper.variantSnapshot(variant);
         variant.update(
@@ -284,9 +294,6 @@ public class ProductService {
         }
 
         if (product.getStatus() == ProductStatus.ACTIVE) {
-            Category mainCategory = findCategory(product.getMainCategoryId());
-            List<ProductVariant> allVariants = variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId);
-            long imageCount = imageRepository.countByProductId(productId);
             ProductActivationHelper.assertCanActivate(mainCategory, allVariants, imageCount);
         }
 
@@ -313,11 +320,14 @@ public class ProductService {
         int nextOrder = existing.isEmpty() ? 0 : existing.getLast().getDisplayOrder() + 1;
 
         StoredImage stored = imageUploadService.upload("products/" + productId, rawBytes, originalFilename);
+        scheduleRollbackDelete(stored.storageKey());
         ProductImage image = new ProductImage(productId, stored.storageKey(), nextOrder, altText);
         try {
             imageRepository.saveAndFlush(image);
         } catch (RuntimeException ex) {
-            safeDeleteStoredImage(stored.storageKey());
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                safeDeleteStoredImage(stored.storageKey());
+            }
             throw ex;
         }
         auditLog.record("ADD_PRODUCT_IMAGE", "ProductImage", image.getId(), null, mapper.imageSnapshot(image));
@@ -373,7 +383,11 @@ public class ProductService {
             for (int i = 0; i < requestedIds.size(); i++) {
                 byId.get(requestedIds.get(i)).updateDisplayOrder(i);
             }
-            imageRepository.saveAllAndFlush(existing);
+            try {
+                imageRepository.saveAllAndFlush(existing);
+            } catch (OptimisticLockingFailureException ex) {
+                throw new BusinessException("image-conflict", "The image changed. Reload and try again");
+            }
             auditLog.record(
                     "REORDER_PRODUCT_IMAGES",
                     "Product",
@@ -403,15 +417,19 @@ public class ProductService {
         Map<String, Object> before = mapper.imageSnapshot(image);
         String storageKey = image.getStorageKey();
 
-        imageRepository.delete(image);
-        imageRepository.flush();
+        try {
+            imageRepository.delete(image);
+            imageRepository.flush();
 
-        List<ProductImage> remaining = imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId);
-        for (int i = 0; i < remaining.size(); i++) {
-            remaining.get(i).updateDisplayOrder(i);
-        }
-        if (!remaining.isEmpty()) {
-            imageRepository.saveAllAndFlush(remaining);
+            List<ProductImage> remaining = imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId);
+            for (int i = 0; i < remaining.size(); i++) {
+                remaining.get(i).updateDisplayOrder(i);
+            }
+            if (!remaining.isEmpty()) {
+                imageRepository.saveAllAndFlush(remaining);
+            }
+        } catch (OptimisticLockingFailureException ex) {
+            throw new BusinessException("image-conflict", "The image changed. Reload and try again");
         }
 
         auditLog.record("DELETE_PRODUCT_IMAGE", "ProductImage", imageId, before, null);
@@ -441,6 +459,19 @@ public class ProductService {
                 throw new BusinessException("variant-sku-duplicate", "This variant SKU is already in use");
             }
             throw ex;
+        }
+    }
+
+    private void scheduleRollbackDelete(String storageKey) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                        safeDeleteStoredImage(storageKey);
+                    }
+                }
+            });
         }
     }
 

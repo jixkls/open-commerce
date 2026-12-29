@@ -59,6 +59,7 @@ export const PRODUCT_ERRORS: Readonly<Record<string, string>> = {
   "variant-conflict": "Outra pessoa alterou esta variação. Atualize a página antes de salvar.",
   "invalid-variant-options": "Confira os nomes e valores das opções da variação.",
   "invalid-image": "Envie uma imagem válida (JPEG, PNG ou WebP) dentro do tamanho permitido.",
+  "invalid-image-alt": "O texto alternativo da imagem deve ter no máximo 255 caracteres.",
   "invalid-image-order": "Não foi possível atualizar a ordem das imagens. Atualize a página.",
   "image-not-found": "Imagem não encontrada. Atualize a página.",
   "image-conflict": "Outra pessoa alterou esta imagem. Atualize a página.",

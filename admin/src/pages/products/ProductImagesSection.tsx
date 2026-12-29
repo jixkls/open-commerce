@@ -42,7 +42,7 @@ export function ProductImagesSection({ productId, images, onChanged }: ProductIm
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
-      const { data, error: apiError } = await getApi().POST("/api/admin/products/{productId}/images", {
+      const { data, response, error: apiError } = await getApi().POST("/api/admin/products/{productId}/images", {
         params: {
           path: { productId },
           query: altText.trim() ? { altText: altText.trim() } : undefined,
@@ -55,6 +55,10 @@ export function ProductImagesSection({ productId, images, onChanged }: ProductIm
         setAltText("");
         if (fileInputRef.current) fileInputRef.current.value = "";
         onChanged();
+        return;
+      }
+      if (response.status === 413) {
+        setError("A imagem excede o tamanho máximo permitido (5 MB).");
         return;
       }
       const problem = extractProblem(apiError);
@@ -87,6 +91,9 @@ export function ProductImagesSection({ productId, images, onChanged }: ProductIm
         return;
       }
       const problem = extractProblem(apiError);
+      if (problem.code === "image-conflict" || problem.code === "image-not-found" || problem.code === "invalid-image-order") {
+        onChanged();
+      }
       setError(PRODUCT_ERRORS[problem.code] ?? "Não foi possível reordenar as imagens.");
     } catch {
       setError("Não foi possível reordenar as imagens. Verifique a conexão.");
@@ -115,6 +122,9 @@ export function ProductImagesSection({ productId, images, onChanged }: ProductIm
         return;
       }
       const problem = extractProblem(apiError);
+      if (problem.code === "image-conflict" || problem.code === "image-not-found" || problem.code === "invalid-image-order") {
+        onChanged();
+      }
       setError(PRODUCT_ERRORS[problem.code] ?? "Não foi possível atualizar o texto alternativo.");
     } catch {
       setError("Não foi possível atualizar o texto alternativo. Verifique a conexão.");
@@ -136,6 +146,9 @@ export function ProductImagesSection({ productId, images, onChanged }: ProductIm
         return;
       }
       const problem = extractProblem(apiError);
+      if (problem.code === "image-conflict" || problem.code === "image-not-found" || problem.code === "invalid-image-order") {
+        onChanged();
+      }
       setMissing(problem.missingRequirements);
       setError(PRODUCT_ERRORS[problem.code] ?? "Não foi possível remover a imagem.");
     } catch {

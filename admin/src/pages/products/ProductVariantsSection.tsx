@@ -66,9 +66,13 @@ export function ProductVariantsSection({ productId, variants, onChanged }: Produ
 
       {editing && (
         <VariantForm
+          key={editing === "new" ? "new" : editing.id}
           productId={productId}
           variant={editing === "new" ? undefined : editing}
-          onCancel={() => setEditing(undefined)}
+          onCancel={(shouldReload = false) => {
+            setEditing(undefined);
+            if (shouldReload) onChanged();
+          }}
           onSaved={() => {
             setEditing(undefined);
             onChanged();
@@ -147,6 +151,7 @@ export function ProductVariantsSection({ productId, variants, onChanged }: Produ
                 {showingHistory && (
                   <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 wrap-anywhere">
                     <EntityHistory
+                      key={`${variant.id}-${variant.version}`}
                       id={variant.id}
                       title={`Histórico de ${variant.sku}`}
                       fieldLabels={VARIANT_FIELD_LABELS}
@@ -179,7 +184,7 @@ export function ProductVariantsSection({ productId, variants, onChanged }: Produ
 interface VariantFormProps {
   productId: string;
   variant?: ProductVariant;
-  onCancel: () => void;
+  onCancel: (shouldReload?: boolean) => void;
   onSaved: () => void;
 }
 
@@ -201,6 +206,7 @@ function VariantForm({ productId, variant, onCancel, onSaved }: VariantFormProps
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
+  const [stale, setStale] = useState(false);
 
   function updateOption(index: number, field: keyof OptionRow, value: string) {
     setOptions((current) => current.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
@@ -261,6 +267,9 @@ function VariantForm({ productId, variant, onCancel, onSaved }: VariantFormProps
         return;
       }
       const problem = extractProblem(result.error);
+      if (problem.code === "variant-conflict" || problem.code === "variant-not-found") {
+        setStale(true);
+      }
       setMissing(problem.missingRequirements);
       setError(PRODUCT_ERRORS[problem.code] ?? "Não foi possível salvar a variação. Tente novamente.");
     } catch {
@@ -300,6 +309,8 @@ function VariantForm({ productId, variant, onCancel, onSaved }: VariantFormProps
               id="variant-gtin"
               className={INPUT + " mt-1.5 font-mono"}
               maxLength={14}
+              pattern="([0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})"
+              title="Informe 8, 12, 13 ou 14 dígitos numéricos"
               placeholder="8, 12, 13 ou 14 dígitos"
               value={gtin}
               onChange={(e) => setGtin(e.target.value)}
@@ -469,7 +480,7 @@ function VariantForm({ productId, variant, onCancel, onSaved }: VariantFormProps
       )}
 
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <button type="button" className={SECONDARY} disabled={saving} onClick={onCancel}>
+        <button type="button" className={SECONDARY} disabled={saving} onClick={() => onCancel(stale)}>
           Cancelar
         </button>
         <button className={PRIMARY} disabled={saving}>

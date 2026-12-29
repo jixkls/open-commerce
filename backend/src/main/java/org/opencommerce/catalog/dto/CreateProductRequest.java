@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,7 +24,9 @@ public record CreateProductRequest(
         @Pattern(regexp = "[0-9]{6}") String cClassTrib) {
 
     public CreateProductRequest {
-        extraCategoryIds = extraCategoryIds == null ? List.of() : List.copyOf(extraCategoryIds);
+        extraCategoryIds = extraCategoryIds == null
+                ? List.of()
+                : Collections.unmodifiableList(new ArrayList<>(extraCategoryIds));
         descriptionHtml = blankToNull(descriptionHtml);
         seoTitle = blankToNull(seoTitle);
         seoDescription = blankToNull(seoDescription);

@@ -38,34 +38,42 @@ export function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Product | "new">();
+  const [listDirty, setListDirty] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      getApi().GET("/api/admin/categories", { signal: controller.signal }),
-      getApi().GET("/api/admin/products", {
-        signal: controller.signal,
-        params: {
-          query: {
-            search: search.trim() || undefined,
-            status: statusFilter === "ALL" ? undefined : statusFilter,
-            categoryId: categoryFilter || undefined,
-            page,
-            size: PAGE_SIZE,
-          },
-        },
-      }),
-    ])
-      .then(([catsRes, productsRes]) => {
+    getApi().GET("/api/admin/categories", { signal: controller.signal })
+      .then((catsRes) => {
         if (controller.signal.aborted) return;
-        if (catsRes.data && productsRes.data) {
-          setCategories(catsRes.data);
-          setPageData(productsRes.data);
-        } else {
-          setFailed(true);
-        }
+        if (catsRes.data) setCategories(catsRes.data);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getApi().GET("/api/admin/products", {
+      signal: controller.signal,
+      params: {
+        query: {
+          search: search.trim() || undefined,
+          status: statusFilter === "ALL" ? undefined : statusFilter,
+          categoryId: categoryFilter || undefined,
+          page,
+          size: PAGE_SIZE,
+        },
+      },
+    })
+      .then((productsRes) => {
+        if (controller.signal.aborted) return;
+        if (productsRes.data) setPageData(productsRes.data);
+        else setFailed(true);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -116,9 +124,13 @@ export function ProductsPage() {
         product={editing === "new" ? undefined : editing}
         onBack={(shouldReload = false) => {
           setEditing(undefined);
-          if (shouldReload) reload();
+          if (shouldReload || listDirty) reload();
+          setListDirty(false);
         }}
-        onProductUpdated={(updated) => setEditing(updated)}
+        onProductUpdated={(updated) => {
+          setListDirty(true);
+          setEditing(updated);
+        }}
       />
     );
   }

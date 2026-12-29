@@ -38,6 +38,15 @@ function formatHistoryValue(
 ) {
   if (value == null || value === "") return value;
   if (field === "mainCategoryId") return categoryNames.get(value) ?? value;
+  if (field === "extraCategoryIds") {
+    const raw = value.replace(/^\[|\]$/g, "").trim();
+    if (!raw) return null;
+    return raw.split(",").map((part) => {
+      const id = part.trim();
+      return categoryNames.get(id) ?? id;
+    }).join(", ");
+  }
+  if (field === "originCode") return ORIGIN_OPTIONS.find((opt) => opt.value === value)?.label ?? value;
   if (field === "status") return STATUS_LABELS[value as ProductStatus] ?? value;
   return value;
 }
@@ -486,6 +495,8 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
                   id="product-ncm"
                   className={INPUT + " mt-1.5 font-mono"}
                   maxLength={8}
+                  pattern="[0-9]{8}"
+                  title="Informe exatamente 8 dígitos numéricos"
                   placeholder="8 dígitos (ex.: 61091000)"
                   value={ncm}
                   onChange={(e) => setNcm(e.target.value)}
@@ -516,6 +527,8 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
                   id="product-cfop"
                   className={INPUT + " mt-1.5 font-mono"}
                   maxLength={4}
+                  pattern="[123567][0-9]{3}"
+                  title="Informe 4 dígitos iniciando em 1, 2, 3, 5, 6 ou 7"
                   placeholder="Ex.: 5102"
                   value={defaultCfop}
                   onChange={(e) => setDefaultCfop(e.target.value)}
@@ -530,6 +543,8 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
                   id="product-cst"
                   className={INPUT + " mt-1.5 font-mono"}
                   maxLength={3}
+                  pattern="([0-9]{2}|[0-9]{3})"
+                  title="Informe 2 ou 3 dígitos numéricos"
                   placeholder="2 ou 3 dígitos (ex.: 102)"
                   value={cstCsosn}
                   onChange={(e) => setCstCsosn(e.target.value)}
@@ -544,6 +559,8 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
                   id="product-cclasstrib"
                   className={INPUT + " mt-1.5 font-mono"}
                   maxLength={6}
+                  pattern="[0-9]{6}"
+                  title="Informe exatamente 6 dígitos numéricos"
                   placeholder="6 dígitos"
                   value={cClassTrib}
                   onChange={(e) => setCClassTrib(e.target.value)}
