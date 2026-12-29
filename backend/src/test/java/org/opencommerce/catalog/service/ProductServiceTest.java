@@ -148,7 +148,7 @@ class ProductServiceTest {
         UUID productId = UUID.randomUUID();
         Category category = category(categoryId, true);
         Product product = product(productId, categoryId, "Camiseta", "camiseta", ProductStatus.DRAFT, 2L);
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(product));
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
         when(variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId)).thenReturn(List.of());
         when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId)).thenReturn(List.of());
@@ -169,7 +169,7 @@ class ProductServiceTest {
     void updateRejectsInactiveMainCategoryOnActiveProduct() {
         UUID categoryId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        when(productRepository.findById(productId))
+        when(productRepository.findForUpdateById(productId))
                 .thenReturn(Optional.of(product(productId, categoryId, "Active", "active", ProductStatus.ACTIVE, 0L)));
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category(categoryId, false)));
 
@@ -189,7 +189,7 @@ class ProductServiceTest {
         UUID categoryId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         Product draft = product(productId, categoryId, "Draft", "draft", ProductStatus.DRAFT, 0L);
-        when(productRepository.findById(productId)).thenReturn(Optional.of(draft));
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(draft));
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category(categoryId, true)));
         when(variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId)).thenReturn(List.of());
         when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId)).thenReturn(List.of());
@@ -219,7 +219,7 @@ class ProductServiceTest {
         Product active = product(productId, categoryId, "Active", "active", ProductStatus.ACTIVE, 0L);
         ProductVariant existing = completeVariant(variantId, productId, "SKU-1", 0L);
 
-        when(productRepository.findById(productId)).thenReturn(Optional.of(active));
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(active));
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category(categoryId, true)));
         when(variantRepository.findByIdAndProductId(variantId, productId)).thenReturn(Optional.of(existing));
         when(variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId)).thenReturn(List.of(existing));
@@ -244,7 +244,7 @@ class ProductServiceTest {
     @Test
     void uploadImageCleansUpStorageOnPersistenceFailure() {
         UUID productId = UUID.randomUUID();
-        when(productRepository.findById(productId))
+        when(productRepository.findForUpdateById(productId))
                 .thenReturn(Optional.of(product(productId, UUID.randomUUID(), "P", "p", ProductStatus.DRAFT, 0L)));
         when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId)).thenReturn(List.of());
         when(imageUploadService.upload(eq("products/" + productId), any(), eq("photo.png")))
@@ -267,7 +267,7 @@ class ProductServiceTest {
         ProductImage img1 = image(img1Id, productId, "k1", 0);
         ProductImage img2 = image(img2Id, productId, "k2", 1);
 
-        when(productRepository.findById(productId))
+        when(productRepository.findForUpdateById(productId))
                 .thenReturn(Optional.of(product(productId, UUID.randomUUID(), "P", "p", ProductStatus.DRAFT, 0L)));
         when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId)).thenReturn(List.of(img1, img2));
         when(imageUploadService.urlsFor(any())).thenReturn(new ImageUrls("/t", "/c", "/z"));
@@ -297,7 +297,7 @@ class ProductServiceTest {
         Product active = product(productId, UUID.randomUUID(), "P", "p", ProductStatus.ACTIVE, 0L);
         ProductImage img = image(imgId, productId, "products/k1", 0);
 
-        when(productRepository.findById(productId)).thenReturn(Optional.of(active));
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(active));
         when(imageRepository.findByIdAndProductId(imgId, productId)).thenReturn(Optional.of(img));
         when(imageRepository.countByProductId(productId)).thenReturn(1L);
 
@@ -314,6 +314,30 @@ class ProductServiceTest {
         verify(imageRepository).delete(img);
         verify(imageUploadService).delete("products/k1");
         verify(auditLog).record(eq("DELETE_PRODUCT_IMAGE"), eq("ProductImage"), eq(imgId), any(), isNull());
+    }
+
+    @Test
+    void updateVariantPreservesFormattedOptionValuesJsonWhenUnchanged() {
+        UUID categoryId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
+        String formattedJson = "{\"Cor\": \"Preta\", \"Tamanho\": \"M\"}";
+        Product draft = product(productId, categoryId, "Draft", "draft", ProductStatus.DRAFT, 0L);
+        ProductVariant existing = new ProductVariant(
+                productId, "SKU-1", null, formattedJson, new BigDecimal("50.00"), null, 200, 5, 10, 15, true);
+        ReflectionTestUtils.setField(existing, "id", variantId);
+        ReflectionTestUtils.setField(existing, "version", 0L);
+
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(draft));
+        when(variantRepository.findByIdAndProductId(variantId, productId)).thenReturn(Optional.of(existing));
+
+        service.updateVariant(productId, variantId, new UpdateProductVariantRequest(
+                "SKU-1", null, Map.of("Tamanho", "M", "Cor", "Preta"),
+                new BigDecimal("50.00"), null, 200, 5, 10, 15, true, 0L));
+
+        assertThat(existing.getOptionValuesJson()).isEqualTo(formattedJson);
+        verify(variantRepository, never()).saveAndFlush(any());
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
     }
 
     private static Category category(UUID id, boolean active) {

@@ -371,4 +371,50 @@ describe("ProductsPage", () => {
       .toHaveTextContent("Outra pessoa alterou este produto. Atualize a página antes de salvar.");
     expect(updateBody).toMatchObject({ version: 0, name: "Camiseta Editada" });
   });
+
+  it("steps back to last valid page when current page becomes empty", async () => {
+    let shrank = false;
+    const requestedPages: (string | null)[] = [];
+    const secondPageSummary = { ...summary, id: "prod-2", name: "Calça Slim", slug: "calca-slim" };
+
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/admin/categories") return Response.json([category]);
+      if (url.pathname === "/api/admin/products" && request.method === "GET") {
+        const reqPage = url.searchParams.get("page");
+        requestedPages.push(reqPage);
+        if (!shrank) {
+          return reqPage === "1"
+            ? Response.json({ items: [secondPageSummary], page: 1, size: 20, totalItems: 21, totalPages: 2 })
+            : Response.json({ items: [summary], page: 0, size: 20, totalItems: 21, totalPages: 2 });
+        }
+        return reqPage === "1"
+          ? Response.json({ items: [], page: 1, size: 20, totalItems: 1, totalPages: 1 })
+          : Response.json({ items: [summary], page: 0, size: 20, totalItems: 1, totalPages: 1 });
+      }
+      if (url.pathname === "/api/admin/products/prod-2" && request.method === "GET") {
+        return Response.json({ ...draftProduct, id: "prod-2", name: "Calça Slim", slug: "calca-slim" });
+      }
+      if (url.pathname === "/api/admin/products/prod-2/status" && request.method === "PATCH") {
+        shrank = true;
+        return Response.json({ ...draftProduct, id: "prod-2", name: "Calça Slim", slug: "calca-slim", status: "ARCHIVED", version: 1 });
+      }
+      if (url.pathname.endsWith("/history")) return Response.json([]);
+      return new Response(null, { status: 404 });
+    }));
+
+    render(<ProductsPage />);
+    expect(await screen.findByText("Camiseta Básica")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByText("Calça Slim")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar Calça Slim" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Colocar à venda" }));
+    await waitFor(() => expect(shrank).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para produtos" }));
+
+    expect(await screen.findByText("Camiseta Básica")).toBeInTheDocument();
+    expect(requestedPages.slice(-2)).toEqual(["1", "0"]);
+  });
 });

@@ -11,22 +11,37 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opencommerce.TestcontainersConfiguration;
+import org.opencommerce.catalog.dto.AdminProductImageResponse;
+import org.opencommerce.catalog.dto.UpdateProductVariantRequest;
+import org.opencommerce.catalog.service.ProductService;
 import org.opencommerce.identity.AdminModule;
 import org.opencommerce.identity.AdminRole;
 import org.opencommerce.identity.AdminUserFixtures;
 import org.opencommerce.identity.entity.AdminUser;
 import org.opencommerce.identity.repository.AdminUserRepository;
+import org.opencommerce.shared.error.BusinessException;
+import org.opencommerce.storage.ObjectStorage;
+import org.opencommerce.storage.dto.ImageVariant;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -35,12 +50,15 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -70,6 +88,15 @@ class ProductIT {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    ProductService productService;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    @Autowired
+    ObjectStorage objectStorage;
 
     private Cookie csrf;
 
@@ -408,6 +435,202 @@ class ProductIT {
                 .hasStatus(403);
     }
 
+    @Test
+    void updateVariantNoOpWithJsonbOptionsDoesNotBumpVersionOrCreateGhostRevision() {
+        UUID categoryId = createCategory("noop-cat", true);
+        MvcTestResult created = post(URL, """
+                {"mainCategoryId":"%s","name":"NoOp Product","slug":"noop-product"}
+                """.formatted(categoryId));
+        assertThat(created).hasStatus(201);
+        UUID productId = UUID.fromString(readJson(created, "$.id"));
+
+        MvcTestResult createdVariant = post(URL + "/" + productId + "/variants", """
+                {
+                  "sku": "NOOP-1",
+                  "optionValues": {"Tamanho": "M", "Cor": "Preta"},
+                  "price": 79.90,
+                  "weightGrams": 250,
+                  "heightCm": 5,
+                  "widthCm": 20,
+                  "lengthCm": 30,
+                  "active": true
+                }
+                """);
+        assertThat(createdVariant).hasStatus(201);
+        UUID variantId = UUID.fromString(readJson(createdVariant, "$.id"));
+
+        assertThat(put(URL + "/" + productId + "/variants/" + variantId, """
+                {
+                  "sku": "NOOP-1",
+                  "optionValues": {"Cor": "Preta", "Tamanho": "M"},
+                  "price": 79.90,
+                  "weightGrams": 250,
+                  "heightCm": 5,
+                  "widthCm": 20,
+                  "lengthCm": 30,
+                  "active": true,
+                  "version": 0
+                }
+                """)).hasStatusOk().bodyJson().extractingPath("$.version").isEqualTo(0);
+
+        assertThat(mvc.get().uri(URL + "/{id}", productId).with(CATALOG))
+                .hasStatusOk().bodyJson().extractingPath("$.variants[0].version").isEqualTo(0);
+        assertThat(mvc.get().uri(URL + "/{productId}/variants/{variantId}/history", productId, variantId).with(CATALOG))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    assertThat(json).extractingPath("$.length()").isEqualTo(1);
+                    assertThat(json).extractingPath("$[0].kind").isEqualTo("CREATED");
+                });
+    }
+
+    @Test
+    void concurrentVariantDeactivationsCannotLeaveActiveProductWithoutActiveVariant() throws Exception {
+        UUID categoryId = createCategory("conc-cat", true);
+        MvcTestResult created = post(URL, """
+                {"mainCategoryId":"%s","name":"Concurrent Product","slug":"concurrent-product"}
+                """.formatted(categoryId));
+        assertThat(created).hasStatus(201);
+        UUID productId = UUID.fromString(readJson(created, "$.id"));
+
+        UUID v1 = UUID.fromString(readJson(post(URL + "/" + productId + "/variants", """
+                {"sku":"CONC-1","price":50.00,"weightGrams":200,"heightCm":5,"widthCm":10,"lengthCm":15,"active":true}
+                """), "$.id"));
+        UUID v2 = UUID.fromString(readJson(post(URL + "/" + productId + "/variants", """
+                {"sku":"CONC-2","price":50.00,"weightGrams":200,"heightCm":5,"widthCm":10,"lengthCm":15,"active":true}
+                """), "$.id"));
+        uploadValidImage(productId, "cover.png", "Cover");
+
+        assertThat(patch(URL + "/" + productId + "/status", """
+                {"status":"ACTIVE","version":0}
+                """)).hasStatusOk();
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger succeeded = new AtomicInteger();
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> f1 = executor.submit(() -> deactivateVariantConcurrently(productId, v1, "CONC-1", ready, start, succeeded, failures));
+            Future<?> f2 = executor.submit(() -> deactivateVariantConcurrently(productId, v2, "CONC-2", ready, start, succeeded, failures));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            f1.get(10, TimeUnit.SECONDS);
+            f2.get(10, TimeUnit.SECONDS);
+        }
+
+        assertThat(succeeded.get()).isEqualTo(1);
+        assertThat(failures).hasSize(1);
+        assertThat(failures.getFirst())
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("product-activation-requirements");
+
+        long activeCount = jdbc.sql("SELECT count(*) FROM product_variant WHERE product_id = :id AND active = true")
+                .param("id", productId).query(Long.class).single();
+        assertThat(activeCount).isEqualTo(1L);
+    }
+
+    @Test
+    void imageStorageCleansUpOnUploadRollbackAndDeletesOnlyAfterCommit() throws Exception {
+        UUID categoryId = createCategory("storage-cat", true);
+        MvcTestResult created = post(URL, """
+                {"mainCategoryId":"%s","name":"Storage Product","slug":"storage-product"}
+                """.formatted(categoryId));
+        assertThat(created).hasStatus(201);
+        UUID productId = UUID.fromString(readJson(created, "$.id"));
+        byte[] pngBytes = validPngBytes();
+
+        // Upload inside a transaction that rolls back: files exist before rollback and are cleaned up after rollback.
+        String[] rolledBackKey = new String[1];
+        runAsCatalogAdmin(() -> transactionTemplate.executeWithoutResult(status -> {
+            AdminProductImageResponse uploaded = productService.uploadImage(productId, pngBytes, "rollback.png", "Alt");
+            rolledBackKey[0] = uploaded.storageKey();
+            for (ImageVariant variant : ImageVariant.values()) {
+                assertThat(objectStorage.existsPublic(variant.keyFor(rolledBackKey[0]))).isTrue();
+            }
+            status.setRollbackOnly();
+        }));
+        assertThat(jdbc.sql("SELECT count(*) FROM product_image WHERE product_id = :id")
+                .param("id", productId).query(Long.class).single()).isZero();
+        for (ImageVariant variant : ImageVariant.values()) {
+            assertThat(objectStorage.existsPublic(variant.keyFor(rolledBackKey[0]))).isFalse();
+        }
+
+        // Upload and commit normally.
+        AdminProductImageResponse[] committed = new AdminProductImageResponse[1];
+        runAsCatalogAdmin(() -> committed[0] = productService.uploadImage(productId, pngBytes, "keep.png", "Keep"));
+        UUID imageId = committed[0].id();
+        String committedKey = committed[0].storageKey();
+        for (ImageVariant variant : ImageVariant.values()) {
+            assertThat(objectStorage.existsPublic(variant.keyFor(committedKey))).isTrue();
+        }
+
+        // Delete inside a rolled-back transaction: files remain both during and after the transaction.
+        runAsCatalogAdmin(() -> transactionTemplate.executeWithoutResult(status -> {
+            productService.deleteImage(productId, imageId);
+            for (ImageVariant variant : ImageVariant.values()) {
+                assertThat(objectStorage.existsPublic(variant.keyFor(committedKey))).isTrue();
+            }
+            status.setRollbackOnly();
+        }));
+        assertThat(jdbc.sql("SELECT count(*) FROM product_image WHERE id = :id")
+                .param("id", imageId).query(Long.class).single()).isEqualTo(1L);
+        for (ImageVariant variant : ImageVariant.values()) {
+            assertThat(objectStorage.existsPublic(variant.keyFor(committedKey))).isTrue();
+        }
+
+        // Delete inside a committed transaction: files remain until afterCommit, then are removed.
+        runAsCatalogAdmin(() -> transactionTemplate.executeWithoutResult(status -> {
+            productService.deleteImage(productId, imageId);
+            for (ImageVariant variant : ImageVariant.values()) {
+                assertThat(objectStorage.existsPublic(variant.keyFor(committedKey))).isTrue();
+            }
+        }));
+        assertThat(jdbc.sql("SELECT count(*) FROM product_image WHERE id = :id")
+                .param("id", imageId).query(Long.class).single()).isZero();
+        for (ImageVariant variant : ImageVariant.values()) {
+            assertThat(objectStorage.existsPublic(variant.keyFor(committedKey))).isFalse();
+        }
+    }
+
+    private void deactivateVariantConcurrently(
+            UUID productId,
+            UUID variantId,
+            String sku,
+            CountDownLatch ready,
+            CountDownLatch start,
+            AtomicInteger succeeded,
+            List<Throwable> failures) {
+        try {
+            runAsCatalogAdmin(() -> {
+                ready.countDown();
+                try {
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Timed out waiting for start latch");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(ex);
+                }
+                productService.updateVariant(productId, variantId, new UpdateProductVariantRequest(
+                        sku, null, Map.of(), new BigDecimal("50.00"), null, 200, 5, 10, 15, false, 0L));
+                succeeded.incrementAndGet();
+            });
+        } catch (Throwable ex) {
+            failures.add(ex);
+        }
+    }
+
+    private static void runAsCatalogAdmin(Runnable action) {
+        var auth = new UsernamePasswordAuthenticationToken(EMAIL, "n/a", List.of(
+                new SimpleGrantedAuthority(AdminRole.OPERATOR.authority()),
+                new SimpleGrantedAuthority(AdminModule.CATALOG.authority())));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            action.run();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private void assertAppendOnly(String table, String sql, UUID id) {
         assertThatThrownBy(() -> {
             var stmt = jdbc.sql(sql);
@@ -429,6 +652,16 @@ class ProductIT {
     }
 
     private UUID uploadValidImage(UUID productId, String filename, String altText) throws IOException {
+        MockMultipartFile file = new MockMultipartFile("file", filename, "image/png", validPngBytes());
+        MvcTestResult res = mvc.post().uri(URL + "/{productId}/images?altText={altText}", productId, altText)
+                .with(CATALOG).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
+                .multipart().file(file)
+                .exchange();
+        assertThat(res).hasStatus(201);
+        return UUID.fromString(readJson(res, "$.id"));
+    }
+
+    private static byte[] validPngBytes() throws IOException {
         BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = img.createGraphics();
         graphics.setColor(Color.BLUE);
@@ -436,14 +669,7 @@ class ProductIT {
         graphics.dispose();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(img, "png", out);
-
-        MockMultipartFile file = new MockMultipartFile("file", filename, "image/png", out.toByteArray());
-        MvcTestResult res = mvc.post().uri(URL + "/{productId}/images?altText={altText}", productId, altText)
-                .with(CATALOG).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
-                .multipart().file(file)
-                .exchange();
-        assertThat(res).hasStatus(201);
-        return UUID.fromString(readJson(res, "$.id"));
+        return out.toByteArray();
     }
 
     private MvcTestResult post(String uri, String body) {
