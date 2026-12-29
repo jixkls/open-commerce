@@ -65,6 +65,7 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
   const [defaultCfop, setDefaultCfop] = useState(product?.defaultCfop ?? "");
   const [cstCsosn, setCstCsosn] = useState(product?.cstCsosn ?? "");
   const [cClassTrib, setCClassTrib] = useState(product?.cClassTrib ?? "");
+  const [formVersion, setFormVersion] = useState<number | undefined>(product?.version);
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   const [error, setError] = useState("");
@@ -149,7 +150,7 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
       const result = product
         ? await api.PUT("/api/admin/products/{id}", {
           params: { path: { id: product.id } },
-          body: { ...payload, version: product.version },
+          body: { ...payload, version: formVersion ?? product.version },
         })
         : await api.POST("/api/admin/products", { body: payload });
 
@@ -167,6 +168,7 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
         setDefaultCfop(saved.defaultCfop ?? "");
         setCstCsosn(saved.cstCsosn ?? "");
         setCClassTrib(saved.cClassTrib ?? "");
+        setFormVersion(saved.version);
         onProductUpdated(saved);
         setRefreshCount((count) => count + 1);
         return;
@@ -191,9 +193,10 @@ export function ProductEditor({ categories, product, onBack, onProductUpdated }:
     try {
       const { data, error: apiError } = await getApi().PATCH("/api/admin/products/{id}/status", {
         params: { path: { id: product.id } },
-        body: { status: targetStatus, version: product.version },
+        body: { status: targetStatus, version: formVersion ?? product.version },
       });
       if (data) {
+        setFormVersion(data.version);
         onProductUpdated(data);
         setRefreshCount((count) => count + 1);
         return;

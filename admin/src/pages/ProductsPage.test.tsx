@@ -320,4 +320,55 @@ describe("ProductsPage", () => {
     expect(screen.getByLabelText("SKU")).toHaveValue("SKU-B");
     expect(screen.getByLabelText("Preço (R$)")).toHaveValue(80);
   });
+
+  it("keeps loaded form version after variant refresh so concurrent product edits trigger conflict", async () => {
+    const variant = {
+      id: "var-1",
+      productId: "prod-1",
+      sku: "CAM-M",
+      optionValues: {},
+      price: 79.9,
+      active: true,
+      version: 0,
+    };
+    let current: Product = { ...draftProduct, version: 0 };
+    let updateBody: { version?: number; name?: string } | undefined;
+
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/admin/categories") return Response.json([category]);
+      if (url.pathname === "/api/admin/products" && request.method === "GET") return Response.json(pageOf());
+      if (url.pathname === "/api/admin/products/prod-1" && request.method === "GET") return Response.json(current);
+      if (url.pathname === "/api/admin/products/prod-1/variants" && request.method === "POST") {
+        // Simulate another user editing the product while the editor stayed open on version 0.
+        current = { ...current, name: "Nome alterado por outro usuário", version: 1, variants: [variant] };
+        return Response.json(variant, { status: 201 });
+      }
+      if (url.pathname === "/api/admin/products/prod-1" && request.method === "PUT") {
+        updateBody = await request.json() as { version?: number; name?: string };
+        return Response.json(
+          { type: "https://open-commerce.dev/problems/product-conflict" },
+          { status: 409 },
+        );
+      }
+      if (url.pathname.endsWith("/history")) return Response.json([]);
+      return new Response(null, { status: 404 });
+    }));
+
+    render(<ProductsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Camiseta Básica" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nova variação" }));
+    fireEvent.change(screen.getByLabelText("SKU"), { target: { value: "CAM-M" } });
+    fireEvent.change(screen.getByLabelText("Preço (R$)"), { target: { value: "79.90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar variação" }));
+    expect(await screen.findByText("CAM-M")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Camiseta Editada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Outra pessoa alterou este produto. Atualize a página antes de salvar.");
+    expect(updateBody).toMatchObject({ version: 0, name: "Camiseta Editada" });
+  });
 });
