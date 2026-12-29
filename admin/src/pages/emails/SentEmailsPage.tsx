@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import type { components } from "@open-commerce/api-client";
+import { formatDateTime } from "../../history/format";
 import { getApi } from "../../lib/api";
 import { EMAIL_STATUS_LABELS, templateLabel } from "./emailLabels";
 import type { EmailStatus } from "./emailLabels";
@@ -9,8 +10,6 @@ type EmailLogView = components["schemas"]["EmailLogView"];
 
 const PAGE_SIZE = 20;
 const EMPTY_VALUE = "—";
-
-const dateTimeFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 const buttonClassName =
   "inline-flex min-h-10 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3.5 py-2 text-[13px] font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50";
@@ -74,10 +73,26 @@ export function SentEmailsPage() {
     setReloadCount((current) => current + 1);
   }
 
+  // The new record is the newest one, so it is listed at the top of the first page.
+  function showNewestRecords() {
+    setPageIndex(0);
+    reloadList();
+  }
+
   function changeStatusFilter(value: string) {
     setListState({ status: "loading" });
     setStatusFilter(value as EmailStatus | "");
     setPageIndex(0);
+  }
+
+  function changeRecipientDraft(event: ChangeEvent<HTMLInputElement>) {
+    const draft = event.target.value;
+    setRecipientDraft(draft);
+    if (draft === "" && recipientFilter !== "") {
+      setListState({ status: "loading" });
+      setRecipientFilter("");
+      setPageIndex(0);
+    }
   }
 
   function applyRecipientFilter(event: KeyboardEvent<HTMLInputElement>) {
@@ -113,7 +128,7 @@ export function SentEmailsPage() {
         if (data) {
           setConfirmationMessage(`E-mail de teste registrado: ${EMAIL_STATUS_LABELS[data.status]}.`);
         }
-        reloadList();
+        showNewestRecords();
       }
     } catch {
       setTestErrorMessage("Não foi possível enviar o e-mail de teste.");
@@ -134,7 +149,7 @@ export function SentEmailsPage() {
         if (data) {
           setConfirmationMessage(`Reenvio registrado: ${EMAIL_STATUS_LABELS[data.status]}.`);
         }
-        reloadList();
+        showNewestRecords();
       } else {
         setResendErrorMessage("Não foi possível reenviar o e-mail.");
       }
@@ -199,7 +214,7 @@ export function SentEmailsPage() {
           <input
             type="search"
             value={recipientDraft}
-            onChange={(event) => setRecipientDraft(event.target.value)}
+            onChange={changeRecipientDraft}
             onKeyDown={applyRecipientFilter}
             className={inputClassName}
           />
@@ -234,27 +249,33 @@ export function SentEmailsPage() {
       )}
 
       {listState.status === "ready" && listState.items.length === 0 && (
-        <p className="text-sm text-[var(--ink-secondary)]">Nenhum e-mail enviado ainda.</p>
+        <p className="text-sm text-[var(--ink-secondary)]">
+          {statusFilter || recipientFilter
+            ? "Nenhum e-mail encontrado para os filtros aplicados."
+            : "Nenhum e-mail enviado ainda."}
+        </p>
       )}
 
       {listState.status === "ready" && listState.items.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)]">
-          <table className="w-full table-fixed text-left text-sm">
+          <table className="w-full min-w-[68rem] table-fixed text-left text-sm">
             <thead className="text-[12px] font-medium text-[var(--ink-tertiary)]">
               <tr>
-                <th className="px-3 py-2">Data/hora</th>
-                <th className="px-3 py-2">Destinatário</th>
+                <th className="w-44 px-3 py-2">Data/hora</th>
+                <th className="w-48 px-3 py-2">Destinatário</th>
                 <th className="px-3 py-2">Assunto</th>
-                <th className="px-3 py-2">Modelo</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Erro</th>
-                <th className="px-3 py-2" />
+                <th className="w-32 px-3 py-2">Modelo</th>
+                <th className="w-28 px-3 py-2">Status</th>
+                <th className="w-44 px-3 py-2">Erro</th>
+                <th className="w-28 px-3 py-2" />
               </tr>
             </thead>
             <tbody className="text-[var(--ink-primary)]">
               {listState.items.map((emailLog) => (
                 <tr key={emailLog.id} className="border-t border-[var(--border-hairline)]">
-                  <td className="px-3 py-2">{dateTimeFormat.format(new Date(emailLog.createdAt))}</td>
+                  <td className="px-3 py-2">
+                    <time dateTime={emailLog.createdAt}>{formatDateTime(emailLog.createdAt)}</time>
+                  </td>
                   <td className="truncate px-3 py-2" title={emailLog.recipient}>
                     {emailLog.recipient}
                   </td>
@@ -272,7 +293,7 @@ export function SentEmailsPage() {
                   <td className="px-3 py-2">
                     <button
                       type="button"
-                      disabled={resendingId === emailLog.id}
+                      disabled={resendingId !== null}
                       onClick={() => resendEmail(emailLog.id)}
                       className={buttonClassName}
                     >
@@ -286,7 +307,7 @@ export function SentEmailsPage() {
         </div>
       )}
 
-      {listState.status === "ready" && (
+      {listState.status === "ready" && listState.items.length > 0 && (
         <div className="flex items-center gap-3">
           <button
             type="button"

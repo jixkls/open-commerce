@@ -275,6 +275,6 @@ describe("SentEmailsPage", () => {
     expect(screen.queryByText("cliente@example.com")).not.toBeInTheDocument();
     await waitFor(() => expect(requestCount).toBe(2));
     releaseFilteredList(page([]));
-    expect(await screen.findByText("Nenhum e-mail enviado ainda.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum e-mail encontrado para os filtros aplicados.")).toBeInTheDocument();
   });
 });
