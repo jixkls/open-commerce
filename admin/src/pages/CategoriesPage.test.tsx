@@ -199,4 +199,32 @@ describe("CategoriesPage", () => {
     expect(screen.getByRole("button", { name: "Editar Outlet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
   });
+
+  it("shows guidance and keeps the form open without marking it stale when deactivation is blocked by active products", async () => {
+    let listCalls = 0;
+    const save = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(
+      { type: "https://open-commerce.dev/problems/category-has-active-products" }, { status: 422 },
+    ));
+    vi.stubGlobal("fetch", vi.fn((request: Request) => {
+      if (request.method !== "GET") return save(request);
+      if (request.url.endsWith("/history")) return Promise.resolve(Response.json([]));
+      listCalls += 1;
+      return Promise.resolve(Response.json([root]));
+    }));
+    render(<CategoriesPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Roupas" }));
+    fireEvent.click(screen.getByLabelText("Categoria ativa"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar categoria" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não é possível inativar esta categoria porque há produtos ativos vinculados a ela ou às suas subcategorias. Mova ou arquive esses produtos antes de inativá-la.",
+    );
+    expect(screen.getByLabelText("Nome")).toHaveValue("Roupas");
+    expect(save).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("button", { name: "Editar Roupas" })).toBeInTheDocument();
+    expect(listCalls).toBe(1);
+  });
 });

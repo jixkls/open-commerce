@@ -171,7 +171,7 @@ class ProductServiceTest {
         UUID productId = UUID.randomUUID();
         when(productRepository.findForUpdateById(productId))
                 .thenReturn(Optional.of(product(productId, categoryId, "Active", "active", ProductStatus.ACTIVE, 0L)));
-        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category(categoryId, false)));
+        when(categoryRepository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(category(categoryId, false)));
 
         assertThatThrownBy(() -> service.update(productId, new UpdateProductRequest(
                 categoryId, List.of(), "Active", "active", null, null, null, null, null, null, null, null, 0L)))
@@ -185,12 +185,40 @@ class ProductServiceTest {
     }
 
     @Test
+    void updateStatusRejectsActiveSubcategoryUnderInactiveParent() {
+        UUID parentId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        Category inactiveParent = category(parentId, null, false);
+        Category activeChild = category(childId, parentId, true);
+        Product draft = product(productId, childId, "Draft", "draft", ProductStatus.DRAFT, 0L);
+
+        when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(draft));
+        when(categoryRepository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(inactiveParent, activeChild));
+        when(variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId))
+                .thenReturn(List.of(completeVariant(UUID.randomUUID(), productId, "SKU-1", 0L)));
+        when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId))
+                .thenReturn(List.of(image(UUID.randomUUID(), productId, "products/cover", 0)));
+
+        assertThatThrownBy(() -> service.updateStatus(productId, new UpdateProductStatusRequest(ProductStatus.ACTIVE, 0L)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getCode()).isEqualTo("product-activation-requirements");
+                    assertThat(be.getProperties())
+                            .containsEntry("missingRequirements", List.of(ProductActivationHelper.INACTIVE_MAIN_CATEGORY));
+                });
+    }
+
+    @Test
     void updateStatusBlocksActivationWhenRequirementsMissingAndArchivesCleanly() {
         UUID categoryId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        Category activeCategory = category(categoryId, true);
         Product draft = product(productId, categoryId, "Draft", "draft", ProductStatus.DRAFT, 0L);
         when(productRepository.findForUpdateById(productId)).thenReturn(Optional.of(draft));
-        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category(categoryId, true)));
+        when(categoryRepository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(activeCategory));
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(activeCategory));
         when(variantRepository.findAllByProductIdOrderByCreatedAtAscIdAsc(productId)).thenReturn(List.of());
         when(imageRepository.findAllByProductIdOrderByDisplayOrderAscIdAsc(productId)).thenReturn(List.of());
 
@@ -341,8 +369,12 @@ class ProductServiceTest {
     }
 
     private static Category category(UUID id, boolean active) {
+        return category(id, null, active);
+    }
+
+    private static Category category(UUID id, UUID parentId, boolean active) {
         Category category = new Category();
-        category.update(null, "Shirts", "shirts", 0, null, null, active);
+        category.update(parentId, "Shirts", "shirts", 0, null, null, active);
         ReflectionTestUtils.setField(category, "id", id);
         return category;
     }
