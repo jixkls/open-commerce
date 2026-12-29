@@ -2,7 +2,7 @@ import { createApiClient } from "@open-commerce/api-client";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearRedirectCache } from "./lib/redirects";
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 const fetchStub = vi.fn<typeof fetch>();
 
@@ -66,5 +66,15 @@ describe("storefront proxy", () => {
     const response = await proxy(new NextRequest("https://shop.example/bad"));
     expect(response.status).toBe(200);
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("excludes media, robots.txt, and sitemap.xml from the proxy matcher", () => {
+    const matcherPattern = new RegExp(`^${config.matcher[0]}$`);
+
+    expect(matcherPattern.test("/media/products/1/cover_card.jpg")).toBe(false);
+    expect(matcherPattern.test("/robots.txt")).toBe(false);
+    expect(matcherPattern.test("/sitemap.xml")).toBe(false);
+    expect(matcherPattern.test("/legacy-item")).toBe(true);
+    expect(matcherPattern.test("/categorias/camisetas")).toBe(true);
   });
 });
