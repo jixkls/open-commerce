@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": `http://localhost:${process.env.BACKEND_PORT ?? "8080"}`,
+      "/media": `http://localhost:${process.env.BACKEND_PORT ?? "8080"}`,
     },
   },
   test: {

@@ -7,6 +7,7 @@ import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { CategoriesPage } from "./pages/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProductsPage } from "./pages/ProductsPage";
 import { RedirectsPage } from "./pages/RedirectsPage";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage";
 import { TwoFactorSetupPage } from "./pages/TwoFactorSetupPage";
@@ -21,6 +22,7 @@ import type { WorldDefinition, WorldId, WorldNavItem } from "./worlds/worlds";
 const SECTION_PAGES: Partial<Record<`${WorldId}:${string}`, ComponentType>> = {
   "store:audit": AuditLogPage,
   "store:categories": CategoriesPage,
+  "store:products": ProductsPage,
   "store:redirects": RedirectsPage,
   "store:users": AdminUsersPage,
 };

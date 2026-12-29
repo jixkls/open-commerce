@@ -164,6 +164,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProducts"];
+        put?: never;
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProduct"];
+        put: operations["updateProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["productHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateProductStatus"];
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/images/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorderImages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteImage"];
+        options?: never;
+        head?: never;
+        patch: operations["updateImage"];
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createVariant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/variants/{variantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateVariant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/{productId}/variants/{variantId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["variantHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/redirects": {
         parameters: {
             query?: never;
@@ -364,6 +524,102 @@ export interface components {
             email: string;
             password: string;
         };
+        AdminProductImageResponse: {
+            altText?: string;
+            /** Format: int32 */
+            displayOrder: number;
+            /** Format: uuid */
+            id: string;
+            storageKey: string;
+            urls: components["schemas"]["ImageUrls"];
+            /** Format: int64 */
+            version: number;
+        };
+        AdminProductPageResponse: {
+            items: components["schemas"]["AdminProductSummaryResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        AdminProductResponse: {
+            cClassTrib?: string;
+            /** Format: date-time */
+            createdAt: string;
+            cstCsosn?: string;
+            defaultCfop?: string;
+            descriptionHtml?: string;
+            extraCategoryIds: string[];
+            /** Format: uuid */
+            id: string;
+            images: components["schemas"]["AdminProductImageResponse"][];
+            /** Format: uuid */
+            mainCategoryId: string;
+            missingActivationRequirements: string[];
+            name: string;
+            ncm?: string;
+            originCode?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            /** Format: date-time */
+            updatedAt: string;
+            variants: components["schemas"]["AdminProductVariantResponse"][];
+            /** Format: int64 */
+            version: number;
+        };
+        AdminProductSummaryResponse: {
+            /** Format: int32 */
+            activeVariantCount: number;
+            coverImageUrls?: components["schemas"]["ImageUrls"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mainCategoryId: string;
+            mainCategoryName: string;
+            maxPrice?: number;
+            minPrice?: number;
+            name: string;
+            slug: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int32 */
+            variantCount: number;
+            /** Format: int64 */
+            version: number;
+        };
+        AdminProductVariantResponse: {
+            active: boolean;
+            compareAtPrice?: number;
+            gtin?: string;
+            /** Format: int32 */
+            heightCm?: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            lengthCm?: number;
+            optionValues: {
+                [key: string]: string;
+            };
+            price?: number;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: int32 */
+            weightGrams?: number;
+            /** Format: int32 */
+            widthCm?: number;
+        };
         AdminRedirectResponse: {
             active?: boolean;
             /** Format: date-time */
@@ -462,6 +718,39 @@ export interface components {
             seoTitle?: string;
             slug: string;
         };
+        CreateProductRequest: {
+            cClassTrib?: string;
+            cstCsosn?: string;
+            defaultCfop?: string;
+            descriptionHtml?: string;
+            extraCategoryIds?: string[];
+            /** Format: uuid */
+            mainCategoryId: string;
+            name: string;
+            ncm?: string;
+            originCode?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+        };
+        CreateProductVariantRequest: {
+            active: boolean;
+            compareAtPrice?: number;
+            gtin?: string;
+            /** Format: int32 */
+            heightCm?: number;
+            /** Format: int32 */
+            lengthCm?: number;
+            optionValues?: {
+                [key: string]: string;
+            };
+            price?: number;
+            sku: string;
+            /** Format: int32 */
+            weightGrams?: number;
+            /** Format: int32 */
+            widthCm?: number;
+        };
         CreateRedirectRequest: {
             active?: boolean;
             sourcePath: string;
@@ -481,6 +770,14 @@ export interface components {
             after?: string | null;
             before?: string | null;
             field: string;
+        };
+        ImageUrls: {
+            card?: string;
+            thumb?: string;
+            zoom?: string;
+        };
+        ReorderProductImagesRequest: {
+            imageIds: string[];
         };
         StoreMetaResponse: {
             currency: string;
@@ -523,6 +820,54 @@ export interface components {
             slug: string;
             /** Format: int64 */
             version: number;
+        };
+        UpdateProductImageRequest: {
+            altText?: string;
+            /** Format: int64 */
+            version: number;
+        };
+        UpdateProductRequest: {
+            cClassTrib?: string;
+            cstCsosn?: string;
+            defaultCfop?: string;
+            descriptionHtml?: string;
+            extraCategoryIds?: string[];
+            /** Format: uuid */
+            mainCategoryId: string;
+            name: string;
+            ncm?: string;
+            originCode?: string;
+            seoDescription?: string;
+            seoTitle?: string;
+            slug: string;
+            /** Format: int64 */
+            version: number;
+        };
+        UpdateProductStatusRequest: {
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            /** Format: int64 */
+            version: number;
+        };
+        UpdateProductVariantRequest: {
+            active: boolean;
+            compareAtPrice?: number;
+            gtin?: string;
+            /** Format: int32 */
+            heightCm?: number;
+            /** Format: int32 */
+            lengthCm?: number;
+            optionValues?: {
+                [key: string]: string;
+            };
+            price?: number;
+            sku: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: int32 */
+            weightGrams?: number;
+            /** Format: int32 */
+            widthCm?: number;
         };
         UpdateRedirectRequest: {
             active: boolean;
@@ -776,6 +1121,333 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRevision"][];
+                };
+            };
+        };
+    };
+    listProducts: {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+                categoryId?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductPageResponse"];
+                };
+            };
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductResponse"];
+                };
+            };
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductResponse"];
+                };
+            };
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductResponse"];
+                };
+            };
+        };
+    };
+    productHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRevision"][];
+                };
+            };
+        };
+    };
+    updateProductStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductResponse"];
+                };
+            };
+        };
+    };
+    uploadImage: {
+        parameters: {
+            query?: {
+                altText?: string;
+            };
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductImageResponse"];
+                };
+            };
+        };
+    };
+    reorderImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderProductImagesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductImageResponse"][];
+                };
+            };
+        };
+    };
+    deleteImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductImageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductImageResponse"];
+                };
+            };
+        };
+    };
+    createVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductVariantRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductVariantResponse"];
+                };
+            };
+        };
+    };
+    updateVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductVariantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductVariantResponse"];
+                };
+            };
+        };
+    };
+    variantHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                variantId: string;
             };
             cookie?: never;
         };
