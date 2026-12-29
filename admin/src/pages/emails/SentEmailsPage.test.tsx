@@ -427,4 +427,43 @@ describe("SentEmailsPage", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Não foi possível enviar o e-mail de teste.");
     expect(within(dialog).getByLabelText("Destinatário")).toHaveValue("novo@example.com");
   });
+
+  it("escapeDoesNotCloseTestModalWhileSending", async () => {
+    let releaseSend: (response: Response) => void = () => {};
+    useFetch((request) => {
+      if (request.method === "POST") {
+        return new Promise<Response>((resolve) => {
+          releaseSend = resolve;
+        });
+      }
+      return page([emailLog()]);
+    });
+
+    render(<SentEmailsPage />);
+    await screen.findByText("cliente@example.com");
+    submitTestEmail("novo@example.com");
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Enviar" })).toBeDisabled());
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    releaseSend(Response.json({}, { status: 500 }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("emptyPageAfterFirstKeepsPagination", async () => {
+    useFetch((request) =>
+      new URL(request.url).searchParams.get("page") === "0" ? page([emailLog()], 45) : page([], 20),
+    );
+
+    render(<SentEmailsPage />);
+    await screen.findByText("Página 1 de 3");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect(await screen.findByText("Nenhum e-mail enviado ainda.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+  });
 });
