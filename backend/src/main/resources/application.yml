@@ -1,6 +1,10 @@
 spring:
   application:
     name: open-commerce
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     # No local defaults on purpose: production must set these. Local defaults live in application-dev.yml.
     url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}
@@ -13,8 +17,19 @@ spring:
       ddl-auto: validate
     properties:
       org.hibernate.envers.audit_table_suffix: _aud
+  mail:
+    properties:
+      # Bound every SMTP phase (milliseconds): without them a stalled server blocks the send thread forever.
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
   flyway:
     locations: classpath:db/migration
+  session:
+    jdbc:
+      # Flyway owns the spring_session tables (V6__spring_session.sql).
+      initialize-schema: never
+      flush-mode: immediate
   modulith:
     events:
       jdbc:
@@ -28,7 +43,17 @@ spring:
         check-interval: 1m
 
 server:
-  forward-headers-strategy: framework
+  # Not "framework": that filter takes the leftmost X-Forwarded-For value, which the client writes. Tomcat's
+  # RemoteIpValve reads right to left and only trusts proxies on private ranges.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        name: OC_ADMIN_SESSION
+        path: /api/admin
+        http-only: true
+        secure: true
+        same-site: lax
 
 management:
   endpoints:
@@ -42,9 +67,40 @@ springdoc:
   writer-with-default-pretty-printer: true
 
 opencommerce:
+  admin:
+    bootstrap:
+      # Creates the first ADMIN at startup, only when no admin exists yet.
+      email: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_EMAIL:}
+      name: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_NAME:}
+      password: ${OPENCOMMERCE_ADMIN_BOOTSTRAP_PASSWORD:}
   security:
     # No production default on purpose: must be a 32-byte Base64 AES-256 key.
     encryption-key: ${OPENCOMMERCE_ENCRYPTION_KEY}
+  storage:
+    type: ${OPENCOMMERCE_STORAGE_TYPE:local}
+    local:
+      root-dir: ${OPENCOMMERCE_STORAGE_LOCAL_ROOT_DIR:./data/media}
+      public-base-url: ${OPENCOMMERCE_STORAGE_PUBLIC_BASE_URL:/media}
+    s3:
+      endpoint: ${OPENCOMMERCE_STORAGE_S3_ENDPOINT:}
+      region: ${OPENCOMMERCE_STORAGE_S3_REGION:auto}
+      bucket: ${OPENCOMMERCE_STORAGE_S3_BUCKET:}
+      access-key: ${OPENCOMMERCE_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${OPENCOMMERCE_STORAGE_S3_SECRET_KEY:}
+      public-base-url: ${OPENCOMMERCE_STORAGE_PUBLIC_BASE_URL:}
+      path-style-access: ${OPENCOMMERCE_STORAGE_S3_PATH_STYLE:false}
+    image:
+      max-size-bytes: 5242880
+      max-dimension: 8000
+      max-pixels: 40000000
+      jpeg-quality: 0.85
+  email:
+    provider: ${OPENCOMMERCE_EMAIL_PROVIDER:smtp}   # smtp | resend
+    from: ${OPENCOMMERCE_EMAIL_FROM:}               # e.g. "Store <no-reply@store.com>"; the dev profile has a default
+    resend:
+      base-url: ${OPENCOMMERCE_EMAIL_RESEND_BASE_URL:https://api.resend.com}
+      api-key: ${OPENCOMMERCE_EMAIL_RESEND_API_KEY:}
+      webhook-secret: ${OPENCOMMERCE_EMAIL_RESEND_WEBHOOK_SECRET:}
 
 ---
 spring:

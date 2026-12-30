@@ -287,8 +287,9 @@ No history record may disappear. When an order's status changes, the previous on
 - A route dedicated to agents or crawlers is left for the future (§2), but the structured data already serves search engines and agents from the start.
 
 ### 8.5 File storage **[decision: R2]**
-- The `StorageService` interface has two implementations: `local` (disk, served by the backend at `/media`, for development) and `s3` (R2 in production; works with any S3-compatible service).
-- There are two spaces. The **public** one holds product, banner and blog images, served from the CDN subdomain, e.g. `img.<dominio>`. The **private** one holds XML, DANFE and return proofs, accessible only through a signed, temporary URL.
+- The `ObjectStorage` infrastructure port has two implementations: `local` (disk, served by the backend at `/media`, for development) and `s3` (R2 in production; works with any S3-compatible service).
+- There are two spaces. The **public** one holds public media (product, banner and blog images and, later, videos), served from the CDN subdomain, e.g. `img.<dominio>`. The **private** one holds XML, DANFE and return proofs, accessible only through a signed, temporary URL.
+- **Media processing:** persistence (`ObjectStorage`) is separated from processing and upload pipelines (`MediaProcessor` + `MediaAssetUploader`), so new media types (such as video) plug in as new pipelines without changing the image upload flow.
 - **Images:** on upload, the backend validates the file's real type and size, **re-encodes** the image (which removes EXIF metadata and neutralizes malicious files) and generates the `thumb`, `card` and `zoom` sizes. The library and output format are **[left to the builder]**, on the condition that no paid external service is required.
 - Integration tests of the S3 adapter use an S3 emulator in a container (Testcontainers). Avoid MinIO, which no longer publishes official images since Oct/2025.
 
@@ -314,7 +315,7 @@ No history record may disappear. When an order's status changes, the previous on
 - **Webhooks:** signature validated (Mercado Pago, Melhor Envio), confirmation by querying the provider's API (including ML), idempotency by event id, and webhook routes excluded from the Cloudflare anti-bot challenge.
 - **Idempotent order creation:** a double click or a repeated request does not create two orders.
 - **Authentication [proposal]:** server-side sessions (Spring Session JDBC in Postgres) with an `HttpOnly`, `Secure` and `SameSite=Lax` cookie, CSRF protection and separate cookies for admin and customer. Chosen over JWT because logout and blocking take effect immediately and no token is accessible to JavaScript. Stores' own front ends must run on the same domain, behind the same proxy, so the cookie works without CORS.
-- **Admin:** mandatory 2FA (TOTP), roles (at least owner, administrator and operator), progressive lockout after login attempts and **audit** of every administrative action.
+- **Admin:** mandatory 2FA (TOTP), role hierarchy (`ADMIN > MANAGER > OPERATOR`) with per-user assignable modules (`admin_user_module`) and anti-escalation delegation, progressive lockout after login attempts and **audit** of every administrative action.
 - **Authorization:** ownership check on every customer resource (a customer cannot access another's order) and method-level security in the services.
 - **Input and output:** Bean Validation on all DTOs. Rich text (descriptions, blog) goes through an HTML sanitizer in the backend against stored XSS. Uploads are validated and re-encoded (§8.5).
 - **Secrets:** in development they live in Infisical, with a versioned `.env.example` containing only the names. Integration tokens stored in the database (e.g. ML and Melhor Envio refresh tokens) are **encrypted** with a key from the environment. The A1 certificate follows §8.3.
@@ -435,4 +436,5 @@ Cache (Redis/Valkey), Shopee and TikTok, route for agents and crawlers, wholesal
 | 20 | Return requested outside the system; refund only with proof of shipment or product received | maintainer |
 | 21 | MVP scope as per §14.1: coupon in; boleto and NF-e later | maintainer |
 | 22 | No customized or made-to-order products; bulk import via spreadsheet after the MVP | maintainer |
-| 23 | The last active owner cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order, always through a refund (the order goes to `REFUNDED`, never straight to `CANCELED`) | maintainer |
+| 23 | The last active administrator (`ADMIN`) cannot be deactivated or have their role changed; shipping appears only at checkout; the admin can cancel an already paid order, always through a refund (the order goes to `REFUNDED`, never straight to `CANCELED`) | maintainer |
+| 24 | Strict admin hierarchy `ADMIN > MANAGER > OPERATOR` (removing the redundant `OWNER` role) with per-user assignable modules (`admin_user_module`) for `MANAGER` and `OPERATOR`; `ADMIN` implicitly holds every module and manages any role; `MANAGER` manages only `OPERATOR` and may not grant modules they do not hold | maintainer |
