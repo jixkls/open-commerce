@@ -71,6 +71,10 @@ class CategoryIT {
 
     @AfterEach
     void cleanUp() {
+        jdbc.sql("DELETE FROM product_image").update();
+        jdbc.sql("DELETE FROM product_variant").update();
+        jdbc.sql("DELETE FROM product_category").update();
+        jdbc.sql("DELETE FROM product").update();
         jdbc.sql("DELETE FROM category").update();
     }
 
@@ -260,6 +264,177 @@ class CategoryIT {
                 .content(body("test", null))).hasStatus(403);
     }
 
+    @Test
+    void blocksDeactivatingCategoryWithActiveProductsAsMainOrExtraAndAllowsInactiveProductsAndAfterMove() {
+        UUID root = create("root", null);
+        UUID mid = create("mid", root);
+        UUID leaf = create("leaf", mid);
+        UUID extraParent = create("extra-parent", null);
+        UUID extra = create("extra", extraParent);
+        UUID target = create("target", null);
+
+        UUID draftId = insertProduct(leaf, "draft-prod", "DRAFT");
+        insertExtraCategory(draftId, extra);
+        UUID archivedId = insertProduct(leaf, "archived-prod", "ARCHIVED");
+        insertExtraCategory(archivedId, extra);
+
+        assertThat(write(root, body("root", null, 0L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(mid, body("mid", root, 0L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(leaf, body("leaf", mid, 0L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(extraParent, body("extra-parent", null, 0L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(extra, body("extra", extraParent, 0L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+
+        assertThat(write(root, body("root", null, 1L, true))).hasStatusOk();
+        assertThat(write(mid, body("mid", root, 1L, true))).hasStatusOk();
+        assertThat(write(leaf, body("leaf", mid, 1L, true))).hasStatusOk();
+        assertThat(write(extraParent, body("extra-parent", null, 1L, true))).hasStatusOk();
+        assertThat(write(extra, body("extra", extraParent, 1L, true))).hasStatusOk();
+
+        UUID activeId = insertProduct(leaf, "active-prod", "ACTIVE");
+        insertExtraCategory(activeId, extra);
+
+        for (var targetCategory : List.of(
+                new CategoryTarget(leaf, "leaf", mid),
+                new CategoryTarget(mid, "mid", root),
+                new CategoryTarget(root, "root", null),
+                new CategoryTarget(extra, "extra", extraParent),
+                new CategoryTarget(extraParent, "extra-parent", null))) {
+            assertThat(write(targetCategory.id(), body(targetCategory.slug(), targetCategory.parentId(), 2L, false)))
+                    .hasStatus(422)
+                    .bodyJson()
+                    .extractingPath("$.type")
+                    .isEqualTo("https://open-commerce.dev/problems/category-has-active-products");
+            assertThat(categories.findById(targetCategory.id()).orElseThrow().isActive()).isTrue();
+        }
+
+        jdbc.sql("UPDATE product SET main_category_id = :target WHERE id = :id")
+                .param("target", target).param("id", activeId).update();
+        jdbc.sql("DELETE FROM product_category WHERE product_id = :id AND category_id = :extra")
+                .param("id", activeId).param("extra", extra).update();
+
+        assertThat(write(root, body("root", null, 2L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(mid, body("mid", root, 2L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(leaf, body("leaf", mid, 2L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(extraParent, body("extra-parent", null, 2L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+        assertThat(write(extra, body("extra", extraParent, 2L, false))).hasStatusOk().bodyJson()
+                .extractingPath("$.active").isEqualTo(false);
+    }
+
+    private record CategoryTarget(UUID id, String slug, UUID parentId) {
+    }
+
+    @Test
+    void concurrentCategoryDeactivationAndProductActivationNeverLeavesActiveProductInInactiveCategory()
+            throws Exception {
+        UUID parentId = create("race-parent", null);
+        UUID childId = create("race-child", parentId);
+        UUID productId = insertProduct(childId, "race-prod", "DRAFT");
+        insertCompleteActiveVariant(productId, "RACE-SKU-1");
+        insertProductImage(productId, "products/" + productId + "/cover");
+
+        List<Callable<MvcTestResult>> requests = List.of(
+                () -> write(parentId, body("race-parent", null, 0L, false)),
+                () -> mvc.patch().uri("/api/admin/products/{id}/status", productId)
+                        .with(CATALOG).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"ACTIVE","version":0}
+                                """)
+                        .exchange());
+        CountDownLatch ready = new CountDownLatch(requests.size());
+        CountDownLatch start = new CountDownLatch(1);
+        List<MvcTestResult> results = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests.size())) {
+            List<Future<MvcTestResult>> futures = requests.stream().map(request -> pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return request.call();
+            })).toList();
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<MvcTestResult> future : futures) {
+                results.add(future.get(10, TimeUnit.SECONDS));
+            }
+        }
+
+        assertThat(results).extracting(result -> result.getResponse().getStatus())
+                .containsExactlyInAnyOrder(200, 422);
+        MvcTestResult rejected = results.stream()
+                .filter(result -> result.getResponse().getStatus() == 422)
+                .findFirst().orElseThrow();
+        assertThat(rejected).bodyJson()
+                .extractingPath("$.type")
+                .isIn(
+                        "https://open-commerce.dev/problems/category-has-active-products",
+                        "https://open-commerce.dev/problems/product-activation-requirements");
+
+        boolean parentActive = categories.findById(parentId).orElseThrow().isActive();
+        String productStatus = jdbc.sql("SELECT status FROM product WHERE id = :id")
+                .param("id", productId).query(String.class).single();
+        assertThat(!parentActive && "ACTIVE".equals(productStatus))
+                .as("parent category deactivation and child product activation must not both succeed")
+                .isFalse();
+    }
+
+    private UUID insertProduct(UUID mainCategoryId, String slug, String status) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO product (id, created_at, updated_at, version, main_category_id, name, slug, status)
+                VALUES (:id, now(), now(), 0, :mainCategoryId, :name, :slug, :status)
+                """)
+                .param("id", id)
+                .param("mainCategoryId", mainCategoryId)
+                .param("name", slug)
+                .param("slug", slug)
+                .param("status", status)
+                .update();
+        return id;
+    }
+
+    private void insertExtraCategory(UUID productId, UUID categoryId) {
+        jdbc.sql("INSERT INTO product_category (product_id, category_id) VALUES (:productId, :categoryId)")
+                .param("productId", productId)
+                .param("categoryId", categoryId)
+                .update();
+    }
+
+    private void insertCompleteActiveVariant(UUID productId, String sku) {
+        jdbc.sql("""
+                INSERT INTO product_variant (
+                    id, created_at, updated_at, version, product_id, sku, option_values,
+                    price, weight_grams, height_cm, width_cm, length_cm, active
+                )
+                VALUES (
+                    :id, now(), now(), 0, :productId, :sku, '{}'::jsonb,
+                    99.90, 200, 10, 20, 30, true
+                )
+                """)
+                .param("id", UUID.randomUUID())
+                .param("productId", productId)
+                .param("sku", sku)
+                .update();
+    }
+
+    private void insertProductImage(UUID productId, String storageKey) {
+        jdbc.sql("""
+                INSERT INTO product_image (id, created_at, updated_at, version, product_id, storage_key, display_order)
+                VALUES (:id, now(), now(), 0, :productId, :storageKey, 0)
+                """)
+                .param("id", UUID.randomUUID())
+                .param("productId", productId)
+                .param("storageKey", storageKey)
+                .update();
+    }
+
     private UUID create(String slug, UUID parentId) {
         assertThat(write(null, body(slug, parentId))).hasStatus(201);
         return jdbc.sql("SELECT id FROM category WHERE slug = :slug").param("slug", slug).query(UUID.class).single();
@@ -272,9 +447,13 @@ class CategoryIT {
     }
 
     private String body(String slug, UUID parentId, long version) {
+        return body(slug, parentId, version, true);
+    }
+
+    private String body(String slug, UUID parentId, long version, boolean active) {
         return """
-                {"name":"%s","slug":"%s","displayOrder":0,"active":true,"parentId":%s,"version":%d}
-                """.formatted(slug, slug, parentId == null ? "null" : "\"" + parentId + "\"", version);
+                {"name":"%s","slug":"%s","displayOrder":0,"active":%s,"parentId":%s,"version":%d}
+                """.formatted(slug, slug, active, parentId == null ? "null" : "\"" + parentId + "\"", version);
     }
 
     private MvcTestResult write(UUID id, String body) {

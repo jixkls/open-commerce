@@ -23,8 +23,15 @@ public final class ProductActivationHelper {
             Category mainCategory,
             List<ProductVariant> variants,
             long imageCount) {
+        return missingRequirements(mainCategory != null && mainCategory.isActive(), variants, imageCount);
+    }
+
+    public static List<String> missingRequirements(
+            boolean mainCategoryActive,
+            List<ProductVariant> variants,
+            long imageCount) {
         List<String> missing = new ArrayList<>();
-        if (mainCategory == null || !mainCategory.isActive()) {
+        if (!mainCategoryActive) {
             missing.add(INACTIVE_MAIN_CATEGORY);
         }
 
@@ -63,7 +70,14 @@ public final class ProductActivationHelper {
             Category mainCategory,
             List<ProductVariant> variants,
             long imageCount) {
-        List<String> missing = missingRequirements(mainCategory, variants, imageCount);
+        assertCanActivate(mainCategory != null && mainCategory.isActive(), variants, imageCount);
+    }
+
+    public static void assertCanActivate(
+            boolean mainCategoryActive,
+            List<ProductVariant> variants,
+            long imageCount) {
+        List<String> missing = missingRequirements(mainCategoryActive, variants, imageCount);
         if (!missing.isEmpty()) {
             throw new BusinessException(
                     "product-activation-requirements",

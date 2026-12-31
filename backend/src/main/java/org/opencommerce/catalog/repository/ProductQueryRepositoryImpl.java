@@ -3,6 +3,7 @@ package org.opencommerce.catalog.repository;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.opencommerce.catalog.entity.Product;
@@ -60,5 +61,27 @@ class ProductQueryRepositoryImpl implements ProductQueryRepository {
                         .fetch();
 
         return new ProductPageSlice(items, totalItems);
+    }
+
+    @Override
+    public boolean existsByStatusAndCategoryIdIn(ProductStatus status, Collection<UUID> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            return false;
+        }
+        QProduct product = QProduct.product;
+        Integer mainMatch = queryFactory.selectOne()
+                .from(product)
+                .where(product.status.eq(status)
+                        .and(product.mainCategoryId.in(categoryIds)))
+                .fetchFirst();
+        if (mainMatch != null) {
+            return true;
+        }
+        Integer extraMatch = queryFactory.selectOne()
+                .from(product)
+                .where(product.status.eq(status)
+                        .and(product.extraCategoryIds.any().in(categoryIds)))
+                .fetchFirst();
+        return extraMatch != null;
     }
 }

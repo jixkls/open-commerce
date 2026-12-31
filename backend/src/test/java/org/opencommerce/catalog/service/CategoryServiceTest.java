@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,8 +25,10 @@ import org.opencommerce.catalog.dto.AdminCategoryResponse;
 import org.opencommerce.catalog.dto.CreateCategoryRequest;
 import org.opencommerce.catalog.dto.UpdateCategoryRequest;
 import org.opencommerce.catalog.entity.Category;
+import org.opencommerce.catalog.entity.ProductStatus;
 import org.opencommerce.catalog.mapper.CategoryMapper;
 import org.opencommerce.catalog.repository.CategoryRepository;
+import org.opencommerce.catalog.repository.ProductRepository;
 import org.opencommerce.identity.AdminAuditLog;
 import org.opencommerce.shared.error.BusinessException;
 import org.opencommerce.shared.error.NotFoundException;
@@ -37,6 +40,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class CategoryServiceTest {
 
     private CategoryRepository repository;
+    private ProductRepository productRepository;
     private CategoryMapper mapper;
     private EntityHistoryReader historyReader;
     private AdminAuditLog auditLog;
@@ -45,10 +49,11 @@ class CategoryServiceTest {
     @BeforeEach
     void setUp() {
         repository = mock(CategoryRepository.class);
+        productRepository = mock(ProductRepository.class);
         mapper = Mappers.getMapper(CategoryMapper.class);
         historyReader = mock(EntityHistoryReader.class);
         auditLog = mock(AdminAuditLog.class);
-        service = new CategoryService(repository, mapper, historyReader, auditLog);
+        service = new CategoryService(repository, productRepository, mapper, historyReader, auditLog);
     }
 
     @Test
@@ -190,6 +195,106 @@ class CategoryServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("category-conflict");
 
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateBlocksDeactivatingCategoryWithActiveProducts() {
+        UUID id = UUID.randomUUID();
+        Category active = category(id, null, "Root", "root", 0L);
+        when(repository.findById(id)).thenReturn(Optional.of(active));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(active));
+        when(productRepository.existsByStatusAndCategoryIdIn(ProductStatus.ACTIVE, Set.of(id))).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(id, new UpdateCategoryRequest(
+                null, "Root", "root", 0, null, null, false, 0L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("category-has-active-products");
+
+        verify(repository).findAllForUpdateByOrderByIdAsc();
+        verify(repository, never()).saveAndFlush(any());
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateBlocksDeactivatingParentCategoryWhenSubtreeHasActiveProducts() {
+        UUID parentId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        UUID grandchildId = UUID.randomUUID();
+        UUID siblingId = UUID.randomUUID();
+        Category parent = category(parentId, null, "Parent", "parent", 0L);
+        Category child = category(childId, parentId, "Child", "child", 0L);
+        Category grandchild = category(grandchildId, childId, "Grandchild", "grandchild", 0L);
+        Category sibling = category(siblingId, null, "Sibling", "sibling", 0L);
+
+        when(repository.findById(parentId)).thenReturn(Optional.of(parent));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(parent, child, grandchild, sibling));
+        when(productRepository.existsByStatusAndCategoryIdIn(
+                ProductStatus.ACTIVE, Set.of(parentId, childId, grandchildId))).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(parentId, new UpdateCategoryRequest(
+                null, "Parent", "parent", 0, null, null, false, 0L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("category-has-active-products");
+
+        verify(repository).findAllForUpdateByOrderByIdAsc();
+        verify(productRepository).existsByStatusAndCategoryIdIn(
+                ProductStatus.ACTIVE, Set.of(parentId, childId, grandchildId));
+        verify(repository, never()).saveAndFlush(any());
+        verify(auditLog, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateAllowsDeactivatingCategoryWithoutActiveProducts() {
+        UUID id = UUID.randomUUID();
+        Category active = category(id, null, "Root", "root", 0L);
+        when(repository.findById(id)).thenReturn(Optional.of(active));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(active));
+        when(productRepository.existsByStatusAndCategoryIdIn(ProductStatus.ACTIVE, Set.of(id))).thenReturn(false);
+
+        AdminCategoryResponse response = service.update(id, new UpdateCategoryRequest(
+                null, "Root", "root", 0, null, null, false, 0L));
+
+        assertThat(response.active()).isFalse();
+        verify(repository).findAllForUpdateByOrderByIdAsc();
+        verify(repository).saveAndFlush(active);
+        verify(auditLog).record(eq("UPDATE_CATEGORY"), eq("Category"), eq(id), any(), any());
+    }
+
+    @Test
+    void updateAlreadyInactiveCategorySkipsLockAndActiveProductCheck() {
+        UUID id = UUID.randomUUID();
+        Category inactive = category(id, null, "Old", "old", 0L);
+        inactive.update(null, "Old", "old", 0, null, null, false);
+        when(repository.findById(id)).thenReturn(Optional.of(inactive));
+
+        AdminCategoryResponse response = service.update(id, new UpdateCategoryRequest(
+                null, "Renamed", "old", 0, null, null, false, 0L));
+
+        assertThat(response.name()).isEqualTo("Renamed");
+        assertThat(response.active()).isFalse();
+        verify(repository, never()).findAllForUpdateByOrderByIdAsc();
+        verify(productRepository, never()).existsByStatusAndCategoryIdIn(any(), any());
+        verify(repository).saveAndFlush(inactive);
+    }
+
+    @Test
+    void updateMovingParentAndDeactivatingUsesOrderedLocksAndChecksActiveProducts() {
+        UUID id = UUID.randomUUID();
+        UUID newParentId = UUID.randomUUID();
+        Category existing = category(id, null, "Child", "child", 0L);
+        Category newParent = category(newParentId, null, "Parent", "parent", 0L);
+        when(repository.findById(id)).thenReturn(Optional.of(existing));
+        when(repository.findAllForUpdateByOrderByIdAsc()).thenReturn(List.of(existing, newParent));
+        when(productRepository.existsByStatusAndCategoryIdIn(ProductStatus.ACTIVE, Set.of(id))).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(id, new UpdateCategoryRequest(
+                newParentId, "Child", "child", 0, null, null, false, 0L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("category-has-active-products");
+
+        verify(repository).findAllForUpdateByOrderByIdAsc();
+        verify(repository, never()).saveAndFlush(any());
         verify(auditLog, never()).record(any(), any(), any(), any(), any());
     }
 
