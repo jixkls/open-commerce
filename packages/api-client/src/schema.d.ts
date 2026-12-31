@@ -500,6 +500,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/store/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCategories_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/store/categories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCategory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/store/meta": {
         parameters: {
             query?: never;
@@ -508,6 +540,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/store/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProducts_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/store/products/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProduct_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -843,16 +907,99 @@ export interface components {
             field: string;
         };
         ImageUrls: {
-            card?: string;
-            thumb?: string;
-            zoom?: string;
+            card: string;
+            thumb: string;
+            zoom: string;
         };
         ReorderProductImagesRequest: {
             imageIds: string[];
         };
+        StoreCategoryBreadcrumbResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+        };
+        StoreCategoryDetailResponse: {
+            breadcrumbs: components["schemas"]["StoreCategoryBreadcrumbResponse"][];
+            children: components["schemas"]["StoreCategoryNodeResponse"][];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            seoDescription?: string | null;
+            seoTitle?: string | null;
+            slug: string;
+        };
+        StoreCategoryNodeResponse: {
+            children: components["schemas"]["StoreCategoryNodeResponse"][];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            seoDescription?: string | null;
+            seoTitle?: string | null;
+            slug: string;
+        };
         StoreMetaResponse: {
             currency: string;
             name: string;
+        };
+        StoreProductDetailResponse: {
+            breadcrumbs: components["schemas"]["StoreCategoryBreadcrumbResponse"][];
+            descriptionHtml?: string | null;
+            /** Format: uuid */
+            id: string;
+            images: components["schemas"]["StoreProductImageResponse"][];
+            mainCategory: components["schemas"]["StoreCategoryBreadcrumbResponse"];
+            name: string;
+            seoDescription?: string | null;
+            seoTitle?: string | null;
+            slug: string;
+            /** Format: date-time */
+            updatedAt: string;
+            variants: components["schemas"]["StoreProductVariantResponse"][];
+        };
+        StoreProductImageResponse: {
+            altText?: string | null;
+            /** Format: int32 */
+            displayOrder: number;
+            /** Format: uuid */
+            id: string;
+            urls: components["schemas"]["ImageUrls"];
+        };
+        StoreProductPageResponse: {
+            items: components["schemas"]["StoreProductSummaryResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        StoreProductSummaryResponse: {
+            compareAtPrice?: number | null;
+            /** Format: uuid */
+            id: string;
+            inStock: boolean;
+            mainCategory: components["schemas"]["StoreCategoryBreadcrumbResponse"];
+            maxPrice: number;
+            minPrice: number;
+            name: string;
+            primaryImage?: components["schemas"]["StoreProductImageResponse"];
+            slug: string;
+        };
+        StoreProductVariantResponse: {
+            compareAtPrice?: number | null;
+            gtin?: string | null;
+            /** Format: uuid */
+            id: string;
+            inStock: boolean;
+            optionValues: {
+                [key: string]: string;
+            };
+            price: number;
+            sku: string;
         };
         StoreRedirectResponse: {
             /** Format: uuid */
@@ -1894,6 +2041,48 @@ export interface operations {
             };
         };
     };
+    listCategories_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreCategoryNodeResponse"][];
+                };
+            };
+        };
+    };
+    getCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreCategoryDetailResponse"];
+                };
+            };
+        };
+    };
     meta: {
         parameters: {
             query?: never;
@@ -1910,6 +2099,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreMetaResponse"];
+                };
+            };
+        };
+    };
+    listProducts_1: {
+        parameters: {
+            query?: {
+                category?: string;
+                search?: string;
+                minPrice?: number;
+                maxPrice?: number;
+                inStock?: boolean;
+                sort?: "NEWEST" | "PRICE_ASC" | "PRICE_DESC" | "NAME_ASC";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductPageResponse"];
+                };
+            };
+        };
+    };
+    getProduct_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductDetailResponse"];
                 };
             };
         };

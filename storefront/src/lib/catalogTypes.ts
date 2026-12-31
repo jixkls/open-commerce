@@ -1,70 +1,44 @@
-export type StoreProductSort = "NEWEST" | "PRICE_ASC" | "PRICE_DESC" | "NAME_ASC";
+import type { components, paths } from "@open-commerce/api-client";
 
-export interface StoreImageUrls {
-  thumb: string;
-  card: string;
-  zoom: string;
-}
+export type StoreProductSort = NonNullable<
+  NonNullable<paths["/api/store/products"]["get"]["parameters"]["query"]>["sort"]
+>;
 
-export interface StoreCategoryBreadcrumb {
-  id: string;
-  name: string;
-  slug: string;
-}
+export type StoreMeta = components["schemas"]["StoreMetaResponse"];
 
-export interface StoreCategoryNode {
-  id: string;
-  name: string;
-  slug: string;
-  seoTitle?: string | null;
-  seoDescription?: string | null;
-  children: StoreCategoryNode[];
-}
+export type StoreImageUrls = components["schemas"]["ImageUrls"];
 
-export interface StoreProductImage {
-  id: string;
-  urls: StoreImageUrls;
-  displayOrder: number;
-  altText?: string | null;
-}
+export type StoreCategoryBreadcrumb =
+  components["schemas"]["StoreCategoryBreadcrumbResponse"];
 
-export interface StoreProductVariant {
-  id: string;
-  sku: string;
-  gtin?: string | null;
-  optionValues: Record<string, string>;
-  price: number;
-  compareAtPrice?: number | null;
-  // Prior to F2-7 (Stock), all active variants are treated as available (inStock: true).
-  inStock: boolean;
-}
+export type StoreCategoryNode =
+  components["schemas"]["StoreCategoryNodeResponse"];
 
-export interface StoreProductSummary {
-  id: string;
-  name: string;
-  slug: string;
-  mainCategory: StoreCategoryBreadcrumb;
+export type StoreCategoryDetail =
+  components["schemas"]["StoreCategoryDetailResponse"];
+
+export type StoreProductImage =
+  components["schemas"]["StoreProductImageResponse"];
+
+export type StoreProductVariant =
+  components["schemas"]["StoreProductVariantResponse"];
+
+export type StoreProductSummary = Omit<
+  components["schemas"]["StoreProductSummaryResponse"],
+  "primaryImage"
+> & {
   primaryImage?: StoreProductImage | null;
-  minPrice: number;
-  maxPrice: number;
-  compareAtPrice?: number | null;
-  // Prior to F2-7 (Stock), all active products with an active variant are treated as available.
-  inStock: boolean;
-}
+};
 
-export interface StoreProductDetail {
-  id: string;
-  name: string;
-  slug: string;
-  descriptionHtml?: string | null;
-  seoTitle?: string | null;
-  seoDescription?: string | null;
-  mainCategory: StoreCategoryBreadcrumb;
-  breadcrumbs: StoreCategoryBreadcrumb[];
-  images: StoreProductImage[];
-  variants: StoreProductVariant[];
-  updatedAt?: string;
-}
+export type StoreProductPage = Omit<
+  components["schemas"]["StoreProductPageResponse"],
+  "items"
+> & {
+  items: StoreProductSummary[];
+};
+
+export type StoreProductDetail =
+  components["schemas"]["StoreProductDetailResponse"];
 
 export interface CatalogQueryState {
   category?: string;

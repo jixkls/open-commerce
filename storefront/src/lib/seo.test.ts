@@ -42,6 +42,7 @@ function makeProduct(overrides: Partial<StoreProductDetail> = {}): StoreProductD
         inStock: true,
       },
     ],
+    updatedAt: "2026-12-30T12:00:00Z",
     ...overrides,
   };
 }

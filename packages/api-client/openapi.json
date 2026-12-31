@@ -1326,6 +1326,53 @@
         "tags" : [ "admin-user-controller" ]
       }
     },
+    "/api/store/categories" : {
+      "get" : {
+        "operationId" : "listCategories_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/StoreCategoryNodeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "store-catalog-controller" ]
+      }
+    },
+    "/api/store/categories/{slug}" : {
+      "get" : {
+        "operationId" : "getCategory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "slug",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCategoryDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "store-catalog-controller" ]
+      }
+    },
     "/api/store/meta" : {
       "get" : {
         "operationId" : "meta",
@@ -1342,6 +1389,113 @@
           }
         },
         "tags" : [ "meta-controller" ]
+      }
+    },
+    "/api/store/products" : {
+      "get" : {
+        "operationId" : "listProducts_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "minPrice",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "maxPrice",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "inStock",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "NEWEST",
+            "enum" : [ "NEWEST", "PRICE_ASC", "PRICE_DESC", "NAME_ASC" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreProductPageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "store-catalog-controller" ]
+      }
+    },
+    "/api/store/products/{slug}" : {
+      "get" : {
+        "operationId" : "getProduct_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "slug",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreProductDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "store-catalog-controller" ]
       }
     },
     "/api/store/redirects" : {
@@ -2214,7 +2368,8 @@
           "zoom" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "card", "thumb", "zoom" ]
       },
       "ReorderProductImagesRequest" : {
         "type" : "object",
@@ -2230,6 +2385,84 @@
         },
         "required" : [ "imageIds" ]
       },
+      "StoreCategoryBreadcrumbResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "slug" ]
+      },
+      "StoreCategoryDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "breadcrumbs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCategoryBreadcrumbResponse"
+            }
+          },
+          "children" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCategoryNodeResponse"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "seoDescription" : {
+            "type" : [ "string", "null" ]
+          },
+          "seoTitle" : {
+            "type" : [ "string", "null" ]
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "breadcrumbs", "children", "id", "name", "slug" ]
+      },
+      "StoreCategoryNodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "children" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCategoryNodeResponse"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "seoDescription" : {
+            "type" : [ "string", "null" ]
+          },
+          "seoTitle" : {
+            "type" : [ "string", "null" ]
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "children", "id", "name", "slug" ]
+      },
       "StoreMetaResponse" : {
         "type" : "object",
         "properties" : {
@@ -2241,6 +2474,169 @@
           }
         },
         "required" : [ "currency", "name" ]
+      },
+      "StoreProductDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "breadcrumbs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCategoryBreadcrumbResponse"
+            }
+          },
+          "descriptionHtml" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "images" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreProductImageResponse"
+            }
+          },
+          "mainCategory" : {
+            "$ref" : "#/components/schemas/StoreCategoryBreadcrumbResponse"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "seoDescription" : {
+            "type" : [ "string", "null" ]
+          },
+          "seoTitle" : {
+            "type" : [ "string", "null" ]
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "variants" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreProductVariantResponse"
+            }
+          }
+        },
+        "required" : [ "breadcrumbs", "id", "images", "mainCategory", "name", "slug", "updatedAt", "variants" ]
+      },
+      "StoreProductImageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "altText" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "urls" : {
+            "$ref" : "#/components/schemas/ImageUrls"
+          }
+        },
+        "required" : [ "displayOrder", "id", "urls" ]
+      },
+      "StoreProductPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StoreProductSummaryResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalItems" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ]
+      },
+      "StoreProductSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "compareAtPrice" : {
+            "type" : [ "number", "null" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inStock" : {
+            "type" : "boolean"
+          },
+          "mainCategory" : {
+            "$ref" : "#/components/schemas/StoreCategoryBreadcrumbResponse"
+          },
+          "maxPrice" : {
+            "type" : "number"
+          },
+          "minPrice" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "primaryImage" : {
+            "$ref" : "#/components/schemas/StoreProductImageResponse"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "inStock", "mainCategory", "maxPrice", "minPrice", "name", "slug" ]
+      },
+      "StoreProductVariantResponse" : {
+        "type" : "object",
+        "properties" : {
+          "compareAtPrice" : {
+            "type" : [ "number", "null" ]
+          },
+          "gtin" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inStock" : {
+            "type" : "boolean"
+          },
+          "optionValues" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "sku" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "inStock", "optionValues", "price", "sku" ]
       },
       "StoreRedirectResponse" : {
         "type" : "object",
