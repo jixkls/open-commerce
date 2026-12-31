@@ -23,6 +23,7 @@ playwright-report/
 *.pfx
 *.p12
 media/
+!storefront/src/app/media/
 
 # Yarn (no zero-installs)
 .yarn/*

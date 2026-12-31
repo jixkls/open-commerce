@@ -73,7 +73,7 @@ describe("Home page", () => {
     );
 
     const metadata = await generateMetadata();
-    expect(metadata.title).toBe("Loja Teste");
+    expect(metadata.title).toEqual({ absolute: "Loja Teste" });
     expect(metadata.alternates?.canonical).toBe("http://localhost:3000/");
     expect(metadata.openGraph?.title).toBe("Loja Teste");
   });

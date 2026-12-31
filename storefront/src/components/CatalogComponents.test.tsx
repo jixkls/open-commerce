@@ -176,6 +176,42 @@ describe("Storefront catalog components", () => {
     );
   });
 
+  it("resets CatalogToolbar form fields when filter state clears on soft navigation", () => {
+    const { rerender } = render(
+      <CatalogToolbar
+        basePath="/busca"
+        state={{
+          search: "algodao",
+          minPrice: 50,
+          inStock: true,
+          sort: "PRICE_ASC",
+          page: 1,
+        }}
+        totalItems={5}
+        categories={categories}
+      />,
+    );
+
+    expect(screen.getByLabelText("Buscar")).toHaveValue("algodao");
+    expect(screen.getByLabelText("Preço mínimo (R$)")).toHaveValue(50);
+    expect(screen.getByLabelText("Apenas com estoque")).toBeChecked();
+    expect(screen.getByLabelText("Ordenar por")).toHaveValue("PRICE_ASC");
+
+    rerender(
+      <CatalogToolbar
+        basePath="/busca"
+        state={{ sort: "NEWEST", page: 1 }}
+        totalItems={20}
+        categories={categories}
+      />,
+    );
+
+    expect(screen.getByLabelText("Buscar")).toHaveValue("");
+    expect(screen.getByLabelText("Preço mínimo (R$)")).toHaveValue(null);
+    expect(screen.getByLabelText("Apenas com estoque")).not.toBeChecked();
+    expect(screen.getByLabelText("Ordenar por")).toHaveValue("NEWEST");
+  });
+
   it("renders Pagination only when totalPages > 1 and preserves active filters", () => {
     const { rerender, container } = render(
       <Pagination

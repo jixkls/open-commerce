@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { CatalogQueryState, StoreCategoryNode } from "../lib/catalogTypes";
-import { STORE_PRODUCT_SORT_OPTIONS } from "../lib/format";
+import {
+  buildCatalogSearchParams,
+  STORE_PRODUCT_SORT_OPTIONS,
+} from "../lib/format";
 
 export interface CatalogToolbarProps {
   basePath: string;
@@ -65,6 +68,7 @@ export function CatalogToolbar({
       </div>
 
       <form
+        key={buildCatalogSearchParams(state).toString()}
         method="get"
         action={basePath}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"

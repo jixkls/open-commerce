@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const meta = await getStoreMeta();
   const canonicalUrl = buildAbsoluteUrl("/");
   return {
-    title: meta.name,
+    title: { absolute: meta.name },
     alternates: { canonical: canonicalUrl },
     openGraph: {
       title: meta.name,
