@@ -120,6 +120,27 @@ class CategoryTreeHelperTest {
         assertThat(CategoryTreeHelper.collectActiveDescendantIds(aId, categories)).isEmpty();
     }
 
+    @Test
+    void collectsActiveReachableIdsExcludingInactiveOrphansAndCycles() {
+        UUID rootId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        UUID inactiveRootId = UUID.randomUUID();
+        UUID orphanId = UUID.randomUUID();
+        UUID cycleA = UUID.randomUUID();
+        UUID cycleB = UUID.randomUUID();
+
+        List<Category> categories = List.of(
+                category(rootId, null, "Root", "root", 0, true),
+                category(childId, rootId, "Child", "child", 0, true),
+                category(inactiveRootId, null, "Inactive", "inactive", 1, false),
+                category(orphanId, inactiveRootId, "Orphan", "orphan", 0, true),
+                category(cycleA, cycleB, "Cycle A", "cycle-a", 2, true),
+                category(cycleB, cycleA, "Cycle B", "cycle-b", 3, true));
+
+        assertThat(CategoryTreeHelper.collectActiveReachableIds(categories))
+                .containsExactly(rootId, childId);
+    }
+
     private static Category category(
             UUID id, UUID parentId, String name, String slug, int displayOrder, boolean active) {
         Category category = new Category();

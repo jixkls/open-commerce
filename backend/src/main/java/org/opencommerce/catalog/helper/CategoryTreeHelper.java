@@ -100,6 +100,17 @@ public final class CategoryTreeHelper {
         return collected;
     }
 
+    public static Set<UUID> collectActiveReachableIds(List<Category> categories) {
+        Map<UUID, Category> activeById = indexActive(categories);
+        Set<UUID> reachable = new LinkedHashSet<>();
+        for (UUID categoryId : activeById.keySet()) {
+            if (isReachableFromActiveRoot(categoryId, activeById)) {
+                reachable.add(categoryId);
+            }
+        }
+        return reachable;
+    }
+
     private static Map<UUID, Category> indexActive(List<Category> categories) {
         Map<UUID, Category> activeById = new LinkedHashMap<>();
         for (Category category : categories) {
