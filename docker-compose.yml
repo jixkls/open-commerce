@@ -88,6 +88,7 @@ services:
       dockerfile: storefront/Dockerfile
     environment:
       API_INTERNAL_URL: http://backend:8080
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
     ports:
       - "${STOREFRONT_PORT:-3000}:3000"
     depends_on:
