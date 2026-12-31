@@ -27,6 +27,8 @@ const ERRORS: Record<string, string> = {
   "category-cycle": "A categoria não pode ficar abaixo dela mesma ou de uma subcategoria sua.",
   "category-not-found": "Categoria não encontrada. Atualize a página.",
   "category-conflict": "Outra pessoa alterou a categoria. Atualize a página antes de editar.",
+  "category-has-active-products":
+    "Não é possível inativar esta categoria porque há produtos ativos vinculados a ela ou às suas subcategorias. Mova ou arquive esses produtos antes de inativá-la.",
   "validation-error": "Confira o nome, o slug e a ordem de exibição.",
 };
 
@@ -496,7 +498,7 @@ function CategoryForm({ items, category, onCancel, onSaved }: CategoryFormProps)
                 Categoria ativa
               </label>
               <p id="active-hint" className="mt-1 pl-6.5 text-xs text-[var(--ink-tertiary)]">
-                Categorias inativas não aparecem na loja, mas continuam no painel e no histórico.
+                Categorias inativas não aparecem na loja, mas continuam no painel e no histórico. Para inativar, mova ou arquive antes os produtos ativos vinculados a ela ou às suas subcategorias.
               </p>
             </div>
           </div>

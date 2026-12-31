@@ -40,8 +40,8 @@ describe("AuditLogPage", () => {
           {
             ...ENTRY,
             id: "0193f000-0000-7000-8000-000000000002",
-            action: "UPDATE_PRODUCT",
-            entityType: "Product",
+            action: "UNKNOWN_ACTION",
+            entityType: "UnknownEntity",
             changes: [{ field: "price", before: "10.00", after: "12.00" }],
           },
           ENTRY,
@@ -54,7 +54,8 @@ describe("AuditLogPage", () => {
     const table = await screen.findByRole("table", { name: "Registros de auditoria" });
     const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("UPDATE_PRODUCT");
+    expect(rows[0]).toHaveTextContent("UNKNOWN_ACTION");
+    expect(rows[0]).toHaveTextContent("UnknownEntity");
     expect(within(rows[0] as HTMLElement).getByRole("rowheader", { name: "price" })).toBeInTheDocument();
     expect(rows[0]).toHaveTextContent("10.00");
     expect(rows[0]).toHaveTextContent("12.00");
@@ -161,6 +162,15 @@ describe("AuditLogPage", () => {
       ["Alteração de categoria", "UPDATE_CATEGORY"],
       ["Reenvio de e-mail", "RESEND_EMAIL"],
       ["Envio de e-mail de teste", "SEND_TEST_EMAIL"],
+      ["Criação de produto", "CREATE_PRODUCT"],
+      ["Alteração de produto", "UPDATE_PRODUCT"],
+      ["Alteração de status de produto", "UPDATE_PRODUCT_STATUS"],
+      ["Criação de variação", "CREATE_PRODUCT_VARIANT"],
+      ["Alteração de variação", "UPDATE_PRODUCT_VARIANT"],
+      ["Envio de imagem de produto", "ADD_PRODUCT_IMAGE"],
+      ["Alteração de imagem de produto", "UPDATE_PRODUCT_IMAGE"],
+      ["Reordenação de imagens de produto", "REORDER_PRODUCT_IMAGES"],
+      ["Remoção de imagem de produto", "DELETE_PRODUCT_IMAGE"],
     ]);
     const types = within(screen.getByLabelText("Tipo de registro")).getAllByRole("option");
     expect(types.map((option) => [option.textContent, option.getAttribute("value")])).toEqual([
@@ -168,6 +178,9 @@ describe("AuditLogPage", () => {
       ["Usuário do admin", "AdminUser"],
       ["Categoria", "Category"],
       ["E-mail enviado", "EmailLog"],
+      ["Produto", "Product"],
+      ["Variação de produto", "ProductVariant"],
+      ["Imagem de produto", "ProductImage"],
     ]);
   });
 

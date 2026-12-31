@@ -22,10 +22,22 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   UPDATE_CATEGORY: "Alteração de categoria",
   RESEND_EMAIL: "Reenvio de e-mail",
   SEND_TEST_EMAIL: "Envio de e-mail de teste",
+  CREATE_PRODUCT: "Criação de produto",
+  UPDATE_PRODUCT: "Alteração de produto",
+  UPDATE_PRODUCT_STATUS: "Alteração de status de produto",
+  CREATE_PRODUCT_VARIANT: "Criação de variação",
+  UPDATE_PRODUCT_VARIANT: "Alteração de variação",
+  ADD_PRODUCT_IMAGE: "Envio de imagem de produto",
+  UPDATE_PRODUCT_IMAGE: "Alteração de imagem de produto",
+  REORDER_PRODUCT_IMAGES: "Reordenação de imagens de produto",
+  DELETE_PRODUCT_IMAGE: "Remoção de imagem de produto",
 };
 
 export const ENTITY_LABELS: Readonly<Record<string, string>> = {
   AdminUser: "Usuário do admin",
   Category: "Categoria",
   EmailLog: "E-mail enviado",
+  Product: "Produto",
+  ProductVariant: "Variação de produto",
+  ProductImage: "Imagem de produto",
 };
